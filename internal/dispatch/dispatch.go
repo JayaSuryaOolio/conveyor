@@ -697,6 +697,7 @@ func (d *Dispatcher) spec(task store.Task, cwd, settings, prompt string) runner.
 		s.Agent = *task.Agent
 	}
 	s.Model = d.model(task)
+	s.Chrome = slices.Contains(task.Labels, "test:browser")
 	if mcp := filepath.Join(cwd, ".mcp.json"); fileExists(mcp) {
 		s.MCPConfig = mcp
 	}

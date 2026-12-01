@@ -146,6 +146,14 @@ func TestSettingsShapeBrief(t *testing.T) {
 		!strings.Contains(got, "Load these skills before starting: grill-me.") || strings.Contains(got, "Load the epic skill") {
 		t.Fatalf("kind/skills lines:\n%s", got)
 	}
+	tk.Labels = []string{"test:browser"}
+	if got, _ = Build(db, tk); !strings.Contains(got, "Browser test: ") || !strings.Contains(got, "~/work/scripts") {
+		t.Fatalf("browser rule missing:\n%s", got)
+	}
+	tk.Labels = []string{"other"}
+	if got, _ = Build(db, tk); strings.Contains(got, "Browser test: ") {
+		t.Fatal("browser rule without the label")
+	}
 	for label, want := range map[string]bool{"playbook:superpowers": true, "playbook:default": false, "playbook:nope": false} {
 		tk.Labels = []string{label}
 		got, _ = Build(db, tk)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/JayaSuryaOolio/conveyor/internal/connectors"
@@ -393,8 +394,18 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 	if len(skills) > 0 {
 		fmt.Fprintf(b, "Load these skills before starting: %s.\n", strings.Join(skills, ", "))
 	}
+	if slices.Contains(task.Labels, "test:browser") {
+		b.WriteString(browserRule)
+	}
 	return nil
 }
+
+// browserRule is the test:browser instruction. The dispatcher launches those runs with --chrome (claude-in-chrome tools).
+const browserRule = "Browser test: test your change in a browser each iteration. If the repo has UI e2e tests, run and extend those. " +
+	"Otherwise explore once with the claude-in-chrome tools (read the console and network too, not only screenshots), " +
+	"then save a Playwright script in your workspace and rerun it later instead of re-exploring. " +
+	"Use the human's credentials only if given; never use the support user login (Microsoft AD), and open an incognito or guest window rather than the human's logged-in profile. " +
+	"Save a flow worth repeating to ~/work/scripts.\n"
 
 // criteria is the latest run's acceptance criteria, or def.
 func criteria(runs []store.Run, def string) string {

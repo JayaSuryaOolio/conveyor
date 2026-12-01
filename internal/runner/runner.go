@@ -68,6 +68,7 @@ type LaunchSpec struct {
 	Agent        string
 	MCPConfig    string
 	Bypass       bool // skip permission prompts (auto runs)
+	Chrome       bool // claude only: browser tools for a test:browser task
 }
 
 // ForTask returns the appropriate Runner for a task, given the task's runner
