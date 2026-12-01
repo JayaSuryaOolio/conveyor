@@ -26,12 +26,13 @@ func (c *ClaudeRunner) Launch(ctx context.Context, s LaunchSpec) (string, string
 		Agent:        s.Agent,
 		MCPConfig:    s.MCPConfig,
 		Bypass:       s.Bypass,
+		Chrome:       s.Chrome,
 	})
 	return bgID, "", err
 }
 
 func (c *ClaudeRunner) Resume(ctx context.Context, bgID, sessionID string, s LaunchSpec) (string, error) {
-	return claude.Resume(ctx, s.Cwd, bgID, sessionID, s.SettingsPath, s.Prompt, s.AddDirs)
+	return claude.Resume(ctx, s.Cwd, bgID, sessionID, s.SettingsPath, s.Prompt, s.AddDirs, s.Chrome)
 }
 
 func (c *ClaudeRunner) Stop(ctx context.Context, bgID string) error {
