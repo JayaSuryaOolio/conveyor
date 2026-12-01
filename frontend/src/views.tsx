@@ -197,8 +197,8 @@ const Criteria = ({text}: {text: string}) => <Markdown>{text}</Markdown>
 
 const secs = (n: number) => (n < 60 ? n + 's' : Math.floor(n / 60) + 'm ' + (n % 60) + 's')
 
-/** Chat log of a run's Claude session: polls while the run is active, once on demand after. onStop, when given, offers a confirmed "Stop run" link beside the timer. */
-function SessionLog({run, onStop}: {run: store.Run; onStop?: () => void}) {
+/** Chat log of a run's Claude session: polls while the run is active, once on demand after. onStop, when given, offers a confirmed "Stop run" link beside the timer; onTerm an unconfirmed "Open terminal" link. */
+function SessionLog({run, onStop, onTerm}: {run: store.Run; onStop?: () => void; onTerm?: () => void}) {
     const active = run.status === 'launching' || run.status === 'running'
     const [open, setOpen] = useState(false)
     const [entries, setEntries] = useState<core.RunLog['entries']>([])
@@ -230,6 +230,7 @@ function SessionLog({run, onStop}: {run: store.Run; onStop?: () => void}) {
                     <span className="pulse"/>
                     {/* Fixed parts never shrink/wrap; only the last-tool text below takes the remaining space and truncates. */}
                     <Text size="sm" style={{flexShrink: 0, whiteSpace: 'nowrap'}}>Working · {secs(Math.max(0, Math.round((now - Date.parse(run.started_at)) / 1000)))}</Text>
+                    {onTerm && <Anchor component="button" size="sm" underline="hover" style={{flexShrink: 0, whiteSpace: 'nowrap'}} onClick={onTerm}>Open terminal</Anchor>}
                     {onStop && (
                         <Popover withArrow shadow="md" position="bottom-start">
                             <Popover.Target><Anchor component="button" size="sm" underline="hover" style={{flexShrink: 0, whiteSpace: 'nowrap'}}>Stop run</Anchor></Popover.Target>
@@ -301,7 +302,8 @@ export function TaskPage({k, nav, height = 'calc(100vh - 2 * var(--mantine-spaci
     // A question is answered in the session itself: needs_you offers a way into the live session's terminal.
     const needsYou = d?.task.status === 'needs_you'
     const {data: queue} = useData(() => QueueStatus(), [d?.comments.length, d?.runs.length])
-    const {data: actions} = useData(() => needsYou ? Actions(k) : Promise.resolve([]), [k, needsYou, d?.runs.length])
+    const live = ['launching', 'running'].includes(d?.runs[d.runs.length - 1]?.status ?? '')
+    const {data: actions} = useData(() => needsYou || live ? Actions(k) : Promise.resolve([]), [k, needsYou, live, d?.runs.length])
     const runs = d?.runs ?? []
     const latest = runs[runs.length - 1]
     const isAgy = latest?.runner === 'agy' || d?.task.runner === 'agy'
@@ -313,6 +315,8 @@ export function TaskPage({k, nav, height = 'calc(100vh - 2 * var(--mantine-spaci
     // Floating twin: opens the terminal too; scrollIntoView 'nearest' is a no-op when the inline button is already visible.
     const floatingAnswer = needsYou && attach && <Button variant="secondary" size="sm" compact icon={<IconTerminal size={14}/>}
         onClick={() => { open(); document.getElementById('answer-inline')?.scrollIntoView({behavior: 'smooth', block: 'nearest'}) }}>{termLabel}</Button>
+    // Live run: attach without ending it; an error only toasts, the run is never touched.
+    const watch = !needsYou && live && !isAgy && attach?.kind === 'attach' ? open : undefined
     if (error) return <Text tone="danger">{error}</Text>
     if (!d) return <Text tone="muted">Loading…</Text>
     const t = d.task
@@ -361,7 +365,7 @@ export function TaskPage({k, nav, height = 'calc(100vh - 2 * var(--mantine-spaci
                                             <Tooltip label={copied ? 'Copied' : `Click to copy ${sid}`}><ClickableCode onActivate={copy}>{sid.slice(0, 8)}</ClickableCode></Tooltip>
                                         )}</CopyButton> · </>)(it.run.session_id)}{it.run.api_calls} calls · {fmtK(it.run.ctx_peak)} peak · {fmtDuration(it.run.started_at, it.run.ended_at)} · <Time iso={it.run.started_at}/>
                                     </Text>
-                                    <SessionLog run={it.run} onStop={it.run.kind !== 'interactive' ? stop : undefined}/>
+                                    <SessionLog run={it.run} onStop={it.run.kind !== 'interactive' ? stop : undefined} onTerm={it.run === latest && it.run.kind !== 'interactive' ? watch : undefined}/>
                                     {it.run === latest && answer && <Box mt="xs">{answer}</Box>}
                                 </Timeline.Item>
                             ) : it.check ? (

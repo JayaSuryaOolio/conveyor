@@ -285,7 +285,7 @@ func (d *Dispatcher) reap(ctx context.Context) error {
 			(task.Status == store.StatusCancelled || task.Status == store.StatusDone ||
 				(task.Status != store.StatusRunning && (a.State == "done" || a.State == "stopped")))
 		if stale {
-			if task.Status == store.StatusCancelled || task.Status == store.StatusDone {
+			if (task.Status == store.StatusCancelled || task.Status == store.StatusDone) && !d.Svc.SessionHeld(task.Key) {
 				bgRunner.Stop(ctx, *r.BgID)
 			}
 			ok = false
