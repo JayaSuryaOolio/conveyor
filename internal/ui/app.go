@@ -97,7 +97,7 @@ func (a *App) Startup(ctx context.Context) {
 		return
 	}
 	_, _, _ = runner.AutoConfigureDefaultRunner(db)
-	a.svc = &core.Service{DB: db, Home: home, Bin: conveyorBin()}
+	a.svc = &core.Service{DB: db, Home: home, Bin: conveyorBin(), TermLive: termLive}
 	jira.Attach(a.svc)
 	a.startTerms()
 	ctx, a.cancel = context.WithCancel(ctx)
@@ -153,7 +153,7 @@ func (a *App) runDispatcher(ctx context.Context) {
 	} else {
 		log.Printf("dispatcher log: %v", err)
 	}
-	d := &dispatch.Dispatcher{Svc: &core.Service{DB: db, Home: a.svc.Home, Bin: a.svc.Bin}, Log: log.New(w, "dispatcher: ", log.LstdFlags)}
+	d := &dispatch.Dispatcher{Svc: &core.Service{DB: db, Home: a.svc.Home, Bin: a.svc.Bin, TermLive: termLive}, Log: log.New(w, "dispatcher: ", log.LstdFlags)}
 	d.Log.Printf("started (app)")
 	d.Run(ctx)
 }
