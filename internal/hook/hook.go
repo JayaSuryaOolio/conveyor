@@ -5,7 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +111,9 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 		return "", nil
 	}
 	run, err := resolveRun(db, task, p.SessionID)
+	if errors.Is(err, errNotOurs) {
+		return "", nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -144,6 +149,8 @@ func refreshPR(db *sql.DB, id int64) error {
 	return gh.SyncTask(ctx, db, t)
 }
 
+var errNotOurs = errors.New("session is not a Conveyor run")
+
 // resolveRun finds the run for the session, adopts a launching one, or creates an interactive run.
 func resolveRun(db *sql.DB, task store.Task, session string) (store.Run, error) {
 	runs, err := store.ListRuns(db, task.ID)
@@ -170,7 +177,12 @@ func resolveRun(db *sql.DB, task store.Task, session string) (store.Run, error) 
 			return r, store.UpdateRun(db, r)
 		}
 	}
-	// Only Claude calls hooks, so a run they create is a Claude run.
+	// Only sessions Conveyor opened in a terminal (runner.TerminalEnv) are runs; any other session in the
+	// worktree (an agent's `claude -p` probe, a hand-started claude) is not ours.
+	if os.Getenv("CONVEYOR_TERMINAL") == "" {
+		return store.Run{}, errNotOurs
+	}
+	// Only Claude (or agy) calls hooks; the run is a Claude one.
 	r, err := store.CreateRun(db, store.Run{TaskID: task.ID, Kind: "interactive", Mode: "fresh", Status: "running", SessionID: sp, Runner: "claude"})
 	if err == nil {
 		auditStart(task.ID, r)

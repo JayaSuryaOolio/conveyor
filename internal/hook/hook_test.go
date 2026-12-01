@@ -248,7 +248,24 @@ func TestStopAfterDescriptionEditMidRun(t *testing.T) {
 	}
 }
 
+// A session Conveyor did not open in a terminal (an agent's `claude -p`) leaves no run and no status change.
+func TestForeignSessionIgnored(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	for _, ev := range []string{"UserPromptSubmit", "Stop"} {
+		if err := e.fire(t, ev, map[string]any{"session_id": "X1", "last_assistant_message": doneMsg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.RunBySession(e.db, "X1"); err == nil {
+		t.Fatal("run created for a foreign session")
+	}
+	if e.status(t).Status != store.StatusRunning {
+		t.Fatal("status must not change")
+	}
+}
+
 func TestInteractiveStopLeavesTask(t *testing.T) {
+	t.Setenv("CONVEYOR_TERMINAL", "1")
 	e := setup(t, store.StatusReview)
 	// no run yet: an interactive run is created on the fly
 	if err := e.fire(t, "Stop", map[string]any{"session_id": "I1", "last_assistant_message": doneMsg}); err != nil {
