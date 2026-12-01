@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,9 @@ type Session struct {
 
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
+// chrome reports whether manual commands for t need --chrome (the dispatcher adds it for the same label).
+func chrome(t store.Task) bool { return slices.Contains(t.Labels, "test:browser") }
+
 func isActive(r store.Run) bool { return r.Status == "launching" || r.Status == "running" }
 
 // settingsPath makes sure the runner's settings file exists and returns its path.
@@ -72,9 +76,9 @@ func (s *Service) runAction(t store.Task, r store.Run) (cmd, kind string, ok boo
 		if r.BgID == nil {
 			return "", "", false, nil
 		}
-		return attachCommand(rr, r, settings, workspace.AddDirs(s.Home, t)), "attach", true, nil
+		return attachCommand(rr, r, settings, workspace.AddDirs(s.Home, t), chrome(t)), "attach", true, nil
 	}
-	return rr.ResumeCommand(*r.SessionID, settings, workspace.AddDirs(s.Home, t)), "resume", true, nil
+	return rr.ResumeCommand(*r.SessionID, settings, workspace.AddDirs(s.Home, t), chrome(t)), "resume", true, nil
 }
 
 // bin is the conveyor CLI the hooks call: Bin if set, else this executable.
@@ -187,7 +191,7 @@ func (s *Service) Actions(key string) ([]Action, error) {
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, Action{"New session from brief", primary, cwd, bgRunner.FreshCommand(settings, briefPath, workspace.AddDirs(s.Home, t)), "fresh"})
+	out = append(out, Action{"New session from brief", primary, cwd, bgRunner.FreshCommand(settings, briefPath, workspace.AddDirs(s.Home, t), chrome(t)), "fresh"})
 	for _, r := range t.Repos {
 		if r.WorktreePath == nil {
 			continue
@@ -219,11 +223,11 @@ func (s *Service) Actions(key string) ([]Action, error) {
 // attachCommand attaches to a live background run. Claude attaches to the bg session itself (resuming
 // it would start a second process on a live session); agy cannot attach, so it stops the bg process
 // and resumes its conversation interactively.
-func attachCommand(r runner.Runner, run store.Run, settings string, others []string) string {
+func attachCommand(r runner.Runner, run store.Run, settings string, others []string, chrome bool) string {
 	if r.Name() != "agy" || run.SessionID == nil || *run.SessionID == "" {
 		return r.AttachCommand(*run.BgID)
 	}
-	return "kill -TERM " + *run.BgID + " 2>/dev/null; " + r.ResumeCommand(*run.SessionID, settings, others)
+	return "kill -TERM " + *run.BgID + " 2>/dev/null; " + r.ResumeCommand(*run.SessionID, settings, others, chrome)
 }
 
 var nonAlnumPath = regexp.MustCompile(`[^a-zA-Z0-9]`)
@@ -317,7 +321,7 @@ func (s *Service) Sessions(key string) ([]Session, error) {
 			}
 			out = append(out, Session{
 				ID: id, Repo: r.RepoName, MTime: fi.ModTime().UTC().Format(time.RFC3339), Prompt: firstPrompt(f),
-				Action: Action{"Resume " + id[:min(8, len(id))], r.RepoName, *r.WorktreePath, bgRunner.ResumeCommand(id, settings, others), "resume"},
+				Action: Action{"Resume " + id[:min(8, len(id))], r.RepoName, *r.WorktreePath, bgRunner.ResumeCommand(id, settings, others, chrome(t)), "resume"},
 			})
 		}
 	}

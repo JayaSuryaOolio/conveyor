@@ -176,8 +176,15 @@ func q(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" 
 func AttachCommand(bgID string) string { return "claude attach " + q(bgID) }
 
 // ResumeCommand resumes a session interactively (no bypass, no --bg), re-adding addDirs (Resume says why).
-func ResumeCommand(sessionID, settingsPath string, addDirs []string) string {
-	return "claude --resume " + q(sessionID) + " --settings " + q(settingsPath) + addDirFlags(addDirs)
+func ResumeCommand(sessionID, settingsPath string, addDirs []string, chrome bool) string {
+	return "claude --resume " + q(sessionID) + " --settings " + q(settingsPath) + chromeFlag(chrome) + addDirFlags(addDirs)
+}
+
+func chromeFlag(on bool) string {
+	if on {
+		return " --chrome"
+	}
+	return ""
 }
 
 func addDirFlags(dirs []string) (s string) {
@@ -188,9 +195,9 @@ func addDirFlags(dirs []string) (s string) {
 }
 
 // FreshCommand starts an interactive session primed with the brief.
-func FreshCommand(settingsPath, briefPath string, addDirs []string) string {
+func FreshCommand(settingsPath, briefPath string, addDirs []string, chrome bool) string {
 	// The prompt goes before --add-dir, which is variadic.
-	return "claude --settings " + q(settingsPath) + " " + q("Read "+briefPath+" first, then wait for my instructions.") + addDirFlags(addDirs)
+	return "claude --settings " + q(settingsPath) + chromeFlag(chrome) + " " + q("Read "+briefPath+" first, then wait for my instructions.") + addDirFlags(addDirs)
 }
 
 // hookCommand is the command Claude Code runs for ev. The user-level install

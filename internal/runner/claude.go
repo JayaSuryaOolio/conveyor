@@ -47,12 +47,12 @@ func (c *ClaudeRunner) AttachCommand(bgID string) string {
 	return claude.AttachCommand(bgID)
 }
 
-func (c *ClaudeRunner) ResumeCommand(sessionID, settingsPath string, addDirs []string) string {
-	return claude.ResumeCommand(sessionID, settingsPath, addDirs)
+func (c *ClaudeRunner) ResumeCommand(sessionID, settingsPath string, addDirs []string, chrome bool) string {
+	return claude.ResumeCommand(sessionID, settingsPath, addDirs, chrome)
 }
 
-func (c *ClaudeRunner) FreshCommand(settingsPath, briefPath string, addDirs []string) string {
-	return claude.FreshCommand(settingsPath, briefPath, addDirs)
+func (c *ClaudeRunner) FreshCommand(settingsPath, briefPath string, addDirs []string, chrome bool) string {
+	return claude.FreshCommand(settingsPath, briefPath, addDirs, chrome)
 }
 
 func (c *ClaudeRunner) WriteSettings(home, conveyorBin string) (string, error) {
