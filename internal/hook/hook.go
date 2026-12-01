@@ -343,6 +343,10 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 		to = store.StatusTodo
 	case !hasBlock && bgPending(transcriptPath, run.Prompt):
 		return nil // waiting on its own background job; its completion wakes the session and Stops again
+	case hasBlock && block.Status == "done" && approachRun(db, task, run):
+		// The brief asked this run for an Approach and no block; a done block must not skip the human's ack.
+		task.ConsecutiveFailures = 0
+		store.RecordEvent(db, task.ID, "approach_hold", "first-run Approach ended with status: done; waiting for the human's ack")
 	case hasBlock && block.Status == "done":
 		to = store.StatusReview
 		task.ConsecutiveFailures = 0
@@ -375,6 +379,24 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 	}
 	_, err = store.UpdateTaskStatus(db, task.ID, to, store.ActorSystem)
 	return err
+}
+
+// approachRun: the run's brief carried the Approach rule (the task's first run, brief.NeedsApproach).
+// Epics are left out: a gate-off epic's charting run starts its flow without waiting.
+func approachRun(db *sql.DB, task store.Task, run store.Run) bool {
+	if store.IsEpic(task) || !brief.NeedsApproach(task) {
+		return false
+	}
+	runs, err := store.ListRuns(db, task.ID)
+	if err != nil {
+		return false
+	}
+	for _, r := range runs {
+		if r.ID < run.ID {
+			return false
+		}
+	}
+	return true
 }
 
 // settleInteractive hands a running task back once an outside (manual) session goes idle, so

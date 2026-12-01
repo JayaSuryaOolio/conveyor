@@ -755,6 +755,7 @@ func TestReapAgy(t *testing.T) {
 	runnerName := "agy"
 	tk := e.task(t, "t", 0)
 	tk.Runner = &runnerName
+	tk.Description = "Approach: settled" // not a first-run Approach, so done goes to review
 	if err := store.UpdateTask(e.db, tk); err != nil {
 		t.Fatal(err)
 	}
@@ -797,6 +798,7 @@ func TestReapAgyInterruptedDoesNotCopyPriorReply(t *testing.T) {
 	runnerName := "agy"
 	tk := e.task(t, "t", 0)
 	tk.Runner = &runnerName
+	tk.Description = "Approach: settled" // not a first-run Approach, so done goes to review
 	if err := store.UpdateTask(e.db, tk); err != nil {
 		t.Fatal(err)
 	}
@@ -843,6 +845,7 @@ func TestReapAgyQuotingInterruptDoesNotFalsePositive(t *testing.T) {
 	runnerName := "agy"
 	tk := e.task(t, "t", 0)
 	tk.Runner = &runnerName
+	tk.Description = "Approach: settled" // not a first-run Approach, so done goes to review
 	if err := store.UpdateTask(e.db, tk); err != nil {
 		t.Fatal(err)
 	}
