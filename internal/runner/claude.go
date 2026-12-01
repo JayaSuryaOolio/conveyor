@@ -48,11 +48,11 @@ func (c *ClaudeRunner) AttachCommand(bgID string) string {
 }
 
 func (c *ClaudeRunner) ResumeCommand(sessionID, settingsPath string, addDirs []string) string {
-	return claude.ResumeCommand(sessionID, settingsPath, addDirs)
+	return TerminalEnv + claude.ResumeCommand(sessionID, settingsPath, addDirs)
 }
 
 func (c *ClaudeRunner) FreshCommand(settingsPath, briefPath string, addDirs []string) string {
-	return claude.FreshCommand(settingsPath, briefPath, addDirs)
+	return TerminalEnv + claude.FreshCommand(settingsPath, briefPath, addDirs)
 }
 
 func (c *ClaudeRunner) WriteSettings(home, conveyorBin string) (string, error) {

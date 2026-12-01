@@ -79,6 +79,7 @@ New tasks start in backlog; pass ` + "`--todo`" + ` to let the dispatcher launch
 
 const defaultRules = `- Work only inside the worktrees listed above. Every one of them is yours, not just the one the session starts in: change whichever the task needs, using absolute paths or ` + "`git -C <path>`" + `; never cd out of your worktree (use a subshell, (cd <dir> && cmd)). For more than a small change in a repo other than the one the session starts in, hand it to a sub-task with ` + "`--repo <that repo>`" + ` instead: its session starts in that repo and loads its CLAUDE.md, skills, commands and agents, which this session does not fully see.
 - Open at most one PR per repo.
+- Only runs Conveyor launched or opened are recorded; your own ` + "`claude -p`" + ` probes are not. To see whether another session (the human in a terminal) is active in a worktree, run ` + "`claude agents --json --all`" + ` and match its ` + "`cwd`" + `.
 - Never push to the default branch.
 - The repo's CLAUDE.md, skills, commands and agents are the authority on how to work in it (build, test, commit, PR, changesets). Use them over your own defaults and over generic user-level skills; where they disagree with this brief, follow the repo, except for the worktree, PR and status block rules here.
 `

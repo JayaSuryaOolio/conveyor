@@ -94,3 +94,8 @@ func ValidateRunner(r string) error {
 	}
 	return fmt.Errorf("unknown runner %q: must be \"claude\" or \"agy\"", r)
 }
+
+// TerminalEnv prefixes the commands Conveyor hands to a terminal. Their hooks see it, and only a session that has it
+// gets an interactive run (hook.resolveRun): other sessions in the worktree, such as an agent's own `claude -p`
+// probes, are not Conveyor's runs. ponytail: children of such a session inherit it, so their probes still record runs.
+const TerminalEnv = "CONVEYOR_TERMINAL=1 "
