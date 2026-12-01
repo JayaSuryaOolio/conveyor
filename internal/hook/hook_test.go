@@ -31,7 +31,7 @@ func setup(t *testing.T, st store.Status) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tk, err := store.CreateTask(db, store.Task{Title: "t", Status: st}, []store.TaskRepo{{RepoID: r.ID, IsPrimary: true, Branch: "t"}})
+	tk, err := store.CreateTask(db, store.Task{Title: "t", Description: "Approach: settled", Status: st}, []store.TaskRepo{{RepoID: r.ID, IsPrimary: true, Branch: "t"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +190,46 @@ func TestStopSpawnFailureStillTransitions(t *testing.T) {
 		}
 	}
 	t.Fatal("want spawn_failed event")
+}
+
+// A first-run Approach that still ends with a done block waits for the human; later runs, tasks that
+// skip the step and epics go on to review as before.
+func TestStopApproachRunDoneHeldInNeedsYou(t *testing.T) {
+	for _, c := range []struct {
+		name, desc string
+		labels     []string
+		earlier    bool
+		want       store.Status
+	}{
+		{"first run", "do it", nil, false, store.StatusNeedsYou},
+		{"second run", "do it", nil, true, store.StatusReview},
+		{"approach_discussed", "do it", []string{"approach_discussed"}, false, store.StatusReview},
+		{"approach in description", "Approach: x", nil, false, store.StatusReview},
+		{"gate-off epic", "do it", []string{store.LabelEpic, store.LabelGateOff}, false, store.StatusReview}, // exempt: charting starts flow 1
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := setup(t, store.StatusRunning)
+			e.task.Description = c.desc
+			if err := store.UpdateTask(e.db, e.task); err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range c.labels {
+				if err := store.AddLabel(e.db, e.task.ID, l); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.earlier {
+				e.run(t, "auto", "finished", "S0", "")
+			}
+			e.run(t, "auto", "running", "S1", "")
+			if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "Approach\n<conveyor>\nstatus: done\nsummary: s\n</conveyor>"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.status(t).Status; got != c.want {
+				t.Fatalf("got %s, want %s", got, c.want)
+			}
+		})
+	}
 }
 
 func TestStopNoBlockNeedsYou(t *testing.T) {

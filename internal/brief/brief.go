@@ -37,7 +37,7 @@ const (
 
 const statusBlock = `## Status block
 
-End every final reply with this block. Omit it to ask the human a question instead.
+End every final reply with this block, except a first-run Approach. Omit it to ask the human a question instead.
 Your final reply, with or without the block, is posted to the thread as your comment. ` + "`conveyor task comment`" + ` is only for commenting outside a reply, such as when an automation or background task woke you.
 Blocked on something only the human can do (install a tool, log in, make a decision)? Omit the block and ask: status: failed triggers an automatic retry.
 
@@ -130,8 +130,8 @@ const loopRule = "- Loop before `status: done`: when this run wrote code, have a
 // approachRule is added to a task's first-run brief unless its approach was discussed or is stated.
 const approachRule = "- First run: before changing any code, reply with an Approach and no status block; the task then waits in needs_you. Lead with a diagram, the human reads pictures faster than text: write ONE self-contained HTML file to `approach.html` next to BRIEF.md (inline JS and CSS, no external loads: no CDN, fonts, images or fetch; it runs in a sandboxed iframe with the network blocked) and start the Approach with `![approach](<its absolute path>)`. Build it from cards joined by arrows, with a legend and short text boxes; a click on a card highlights its predecessors and successors and dims the rest. Layout: draw ONE inline SVG overlay for every arrow, computed from the cards' bounding boxes and redrawn on resize, so an arrow never wraps or detaches when a card wraps (no text arrows like `→` between flex items); put the legend in the top-right corner beside the title; colours come from CSS variables with a `@media (prefers-color-scheme: dark)` override so the diagram follows the device theme (the iframe cannot see the app's theme); lane and card headings say the point at a glance (a verb phrase such as `What we change` or `Why it fails`, not a bare `Fix`), so the reader need not read the text below the frame. If you cannot, write a self-contained SVG (inline styles, no scripts or external refs) to `approach.svg` instead and embed that. Draw the change, not a generic box chart: the layers or modules it touches as lanes, the request or data flow through them as numbered arrows, new parts in one colour and reused ones (with paths) in another, and the open decisions as callouts on the spot they affect. Text after it only for what the picture cannot say: new names, open decisions, risks, in a few short lines. Change nothing until the human acks; then record the approach as `decision:` lines and build it.\n"
 
-// needsApproach: not labelled approach_discussed, and the description has no line starting "Approach".
-func needsApproach(task store.Task) bool {
+// NeedsApproach: not labelled approach_discussed, and the description has no line starting "Approach".
+func NeedsApproach(task store.Task) bool {
 	for _, l := range task.Labels {
 		if l == "approach_discussed" {
 			return false
@@ -295,7 +295,7 @@ func Build(db *sql.DB, task store.Task) (string, error) {
 		b.WriteString("\n" + x + "\n")
 	}
 	rl := rulesForTask(db, task, true)
-	if len(runs) == 0 && needsApproach(task) {
+	if len(runs) == 0 && NeedsApproach(task) {
 		rl += approachRule
 	}
 	fmt.Fprintf(&b, "\n%s\n## Rules\n\n%s\n## Older history\n\nFull thread: `conveyor task show %s --thread --json`\n", statusBlock, rl, task.Key)
