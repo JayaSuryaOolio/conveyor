@@ -208,13 +208,23 @@ func TestCommandStrings(t *testing.T) {
 	if got := AttachCommand("a b"); got != "claude attach 'a b'" {
 		t.Fatal(got)
 	}
-	if got := ResumeCommand("s 1", "/my dir/s.json", []string{"/a b"}); got != "claude --resume 's 1' --settings '/my dir/s.json' --add-dir '/a b'" {
+	if got := ResumeCommand("s 1", "/my dir/s.json", []string{"/a b"}, false); got != "claude --resume 's 1' --settings '/my dir/s.json' --add-dir '/a b'" {
 		t.Fatal(got)
 	}
-	got := FreshCommand("/my dir/s.json", "/my dir/brief.md", []string{"/a b", "/it's"})
+	got := FreshCommand("/my dir/s.json", "/my dir/brief.md", []string{"/a b", "/it's"}, false)
 	want := `claude --settings '/my dir/s.json' 'Read /my dir/brief.md first, then wait for my instructions.' --add-dir '/a b' --add-dir '/it'\''s'`
 	if got != want {
 		t.Fatalf("got %s", got)
+	}
+}
+
+func TestCommandsChrome(t *testing.T) {
+	if got := ResumeCommand("s", "/s.json", []string{"/a"}, true); got != "claude --resume 's' --settings '/s.json' --chrome --add-dir '/a'" {
+		t.Fatal(got)
+	}
+	// --chrome must come before the variadic --add-dir, and the prompt stays ahead of --add-dir.
+	if got := FreshCommand("/s.json", "/b.md", []string{"/a"}, true); !strings.HasPrefix(got, "claude --settings '/s.json' --chrome 'Read /b.md") || !strings.HasSuffix(got, "--add-dir '/a'") {
+		t.Fatal(got)
 	}
 }
 

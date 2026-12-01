@@ -23,9 +23,9 @@ type Runner interface {
 	// AttachCommand returns the shell command to attach to a running bg session.
 	AttachCommand(bgID string) string
 	// ResumeCommand returns the shell command to resume a finished session interactively.
-	ResumeCommand(sessionID, settingsPath string, addDirs []string) string
+	ResumeCommand(sessionID, settingsPath string, addDirs []string, chrome bool) string
 	// FreshCommand returns the shell command to start a fresh interactive session primed with the brief.
-	FreshCommand(settingsPath, briefPath string, addDirs []string) string
+	FreshCommand(settingsPath, briefPath string, addDirs []string, chrome bool) string
 	// WriteSettings writes the backend's settings/hook-config file under home and returns its path.
 	// conveyorBin is the path to the conveyor CLI that hook commands call back.
 	WriteSettings(home, conveyorBin string) (string, error)

@@ -54,11 +54,11 @@ func (a *AgyRunner) AttachCommand(bgID string) string {
 	return agy.AttachCommand(bgID)
 }
 
-func (a *AgyRunner) ResumeCommand(sessionID, settingsPath string, addDirs []string) string {
+func (a *AgyRunner) ResumeCommand(sessionID, settingsPath string, addDirs []string, _ bool) string {
 	return agy.ResumeCommand(sessionID, settingsPath, addDirs)
 }
 
-func (a *AgyRunner) FreshCommand(settingsPath, briefPath string, addDirs []string) string {
+func (a *AgyRunner) FreshCommand(settingsPath, briefPath string, addDirs []string, _ bool) string {
 	return agy.FreshCommand(settingsPath, briefPath, addDirs)
 }
 
