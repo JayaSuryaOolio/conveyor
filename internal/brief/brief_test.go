@@ -150,9 +150,13 @@ func TestSettingsShapeBrief(t *testing.T) {
 	if got, _ = Build(db, tk); !strings.Contains(got, "Browser test: ") || !strings.Contains(got, "~/work/scripts") {
 		t.Fatalf("browser rule missing:\n%s", got)
 	}
+	tk.Labels = []string{"reply:asd-ste100"}
+	if got, _ = Build(db, tk); !strings.Contains(got, "ASD-STE100: ") {
+		t.Fatalf("ASD-STE100 rule missing:\n%s", got)
+	}
 	tk.Labels = []string{"other"}
-	if got, _ = Build(db, tk); strings.Contains(got, "Browser test: ") {
-		t.Fatal("browser rule without the label")
+	if got, _ = Build(db, tk); strings.Contains(got, "Browser test: ") || strings.Contains(got, "ASD-STE100") {
+		t.Fatal("label rule without the label")
 	}
 	for label, want := range map[string]bool{"playbook:superpowers": true, "playbook:default": false, "playbook:nope": false} {
 		tk.Labels = []string{label}
