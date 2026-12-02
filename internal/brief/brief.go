@@ -38,7 +38,7 @@ const (
 const statusBlock = `## Status block
 
 End every final reply with this block, except a first-run Approach. Omit it to ask the human a question instead.
-Your final reply, with or without the block, is posted to the thread as your comment. ` + "`conveyor task comment`" + ` is only for commenting outside a reply, such as when an automation or background task woke you.
+Your final reply, with or without the block, is posted to the thread as your comment. ` + "`conveyor task comment`" + ` adds to this task's thread outside a reply, such as when an automation or background task woke you.
 Blocked on something only the human can do (install a tool, log in, make a decision)? Omit the block and ask: status: failed triggers an automatic retry.
 
 ` + "```" + `
@@ -70,6 +70,7 @@ conveyor task link <KEY> relates <OTHER>
 conveyor task parent <KEY> <PARENT>|--none   # re-parent; keys do not change
 conveyor task unlink <KEY> blocks <OTHER>
 conveyor task repo <KEY> add <REPO>          # attach another registered repo to a task (worktree appears on its next run)
+conveyor task message <KEY> "..." [--reply]  # tell another task's agent; it reads it on its next run (--reply: its answer comes back here)
 ` + "```" + `
 
 If this task depends on another task's unmerged PR, record it with ` + "`conveyor task link <THAT-KEY> blocks <KEY>`" + ` instead of a learning.
