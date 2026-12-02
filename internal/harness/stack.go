@@ -3,6 +3,8 @@ package harness
 import (
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -29,8 +31,9 @@ func OpenBlockers(db *sql.DB, t store.Task) ([]string, error) {
 }
 
 // Restack rebases each of t's worktrees that shares a repo with the stacked-on task: onto that task's
-// branch while it is open, and off it onto origin/<default> once it is done (its PR merged).
-// A cancelled base is left alone. It returns a note for the agent about what it could not do, or "".
+// branch while it is open, and off it onto origin/<default> once it is done (its PR merged). A dirty
+// worktree, a rebase already in progress or a conflict leaves the branch as it was. It returns a note
+// for the agent about what it did not do, or "".
 func Restack(db *sql.DB, t store.Task) string {
 	key := StackOn(t)
 	if key == "" {
@@ -41,38 +44,75 @@ func Restack(db *sql.DB, t store.Task) string {
 		return fmt.Sprintf("Conveyor could not restack onto %s: %v.", key, err)
 	}
 	if base.Status == store.StatusCancelled {
-		return ""
+		return fmt.Sprintf("%s (stack:%s) was cancelled, so Conveyor no longer rebases onto it; decide with the human whether to keep its commits.", key, key)
 	}
 	var notes []string
+	note := func(repo, format string, a ...any) { notes = append(notes, repo+": "+fmt.Sprintf(format, a...)) }
 	for _, tr := range t.Repos {
 		i := slices.IndexFunc(base.Repos, func(b store.TaskRepo) bool { return b.RepoID == tr.RepoID })
 		if tr.WorktreePath == nil || i < 0 {
 			continue
 		}
 		wt, bb := *tr.WorktreePath, base.Repos[i].Branch
-		if _, err := workspace.Git(wt, "rev-parse", "--verify", "--quiet", "refs/heads/"+bb); err != nil {
-			continue // the base branch is gone: nothing to stack on or strip
+		if rebasing(wt) {
+			note(tr.RepoName, "a rebase is in progress; finish or abort it, then rebase onto %s", bb)
+			continue
 		}
-		args := []string{"rebase", "--autostash", "--fork-point", bb} // the reflog finds the old base after KEY's branch is rewritten
+		if out, err := workspace.Git(wt, "status", "--porcelain"); err != nil || out != "" {
+			note(tr.RepoName, "the worktree is not clean, so it was not rebased onto %s; commit, then rebase", bb)
+			continue
+		}
+		if _, err := workspace.Git(wt, "rev-parse", "--verify", "--quiet", "refs/heads/"+bb); err != nil {
+			note(tr.RepoName, "branch %s is gone, so it was not rebased; check for %s's commits yourself", bb, key)
+			continue
+		}
+		args := []string{"rebase", "--fork-point", bb} // the reflog finds the old base after KEY's branch is rewritten
 		if base.Status == store.StatusDone {
-			if _, err := workspace.Git(wt, "merge-base", "--is-ancestor", bb, "HEAD"); err != nil {
-				continue // already moved off the base branch
-			}
 			repo, err := store.GetRepoByName(db, tr.RepoName)
 			if err != nil {
-				notes = append(notes, fmt.Sprintf("%s: %v", tr.RepoName, err))
+				note(tr.RepoName, "%v", err)
 				continue
 			}
-			workspace.Git(wt, "fetch", "origin", repo.DefaultBranch)
-			args = []string{"rebase", "--autostash", "--onto", "origin/" + repo.DefaultBranch, bb}
+			onto := "origin/" + repo.DefaultBranch
+			if _, err := workspace.Git(wt, "fetch", "origin", repo.DefaultBranch); err != nil {
+				note(tr.RepoName, "%v; not rebased onto %s", err, onto)
+				continue
+			}
+			fp, err := workspace.Git(wt, "merge-base", "--fork-point", bb, "HEAD")
+			if err != nil {
+				fp, err = workspace.Git(wt, "merge-base", bb, "HEAD")
+			}
+			if err != nil {
+				note(tr.RepoName, "%v", err)
+				continue
+			}
+			if _, err := workspace.Git(wt, "merge-base", "--is-ancestor", fp, onto); err == nil {
+				continue // already off KEY's commits (or they were merged as they are)
+			}
+			args = []string{"rebase", "--onto", onto, fp}
 		}
 		if _, err := workspace.Git(wt, args...); err != nil {
-			workspace.Git(wt, "rebase", "--abort")
-			notes = append(notes, fmt.Sprintf("%s: %v; run that rebase yourself and resolve the conflicts", tr.RepoName, err))
+			workspace.Git(wt, "rebase", "--abort") // ours: nothing was in progress before
+			note(tr.RepoName, "%v; run that rebase yourself and resolve the conflicts", err)
 		}
 	}
 	if len(notes) == 0 {
 		return ""
 	}
-	return "Conveyor could not rebase this task's branch for stack:" + key + ":\n- " + strings.Join(notes, "\n- ")
+	return "Conveyor did not rebase this task's branch for stack:" + key + ":\n- " + strings.Join(notes, "\n- ")
+}
+
+// rebasing reports whether wt has a rebase in progress.
+func rebasing(wt string) bool {
+	for _, d := range []string{"rebase-merge", "rebase-apply"} {
+		if p, err := workspace.Git(wt, "rev-parse", "--git-path", d); err == nil {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(wt, p)
+			}
+			if _, err := os.Stat(p); err == nil {
+				return true
+			}
+		}
+	}
+	return false
 }

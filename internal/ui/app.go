@@ -20,6 +20,7 @@ import (
 	"github.com/JayaSuryaOolio/conveyor/internal/core"
 	"github.com/JayaSuryaOolio/conveyor/internal/dispatch"
 	"github.com/JayaSuryaOolio/conveyor/internal/gh"
+	"github.com/JayaSuryaOolio/conveyor/internal/harness"
 	"github.com/JayaSuryaOolio/conveyor/internal/jira"
 	"github.com/JayaSuryaOolio/conveyor/internal/learning"
 	"github.com/JayaSuryaOolio/conveyor/internal/playbook"
@@ -600,7 +601,7 @@ func (a *App) QueueStatus() (QueueStatus, error) {
 		held := ""
 		if auto >= max {
 			held = fmt.Sprintf("waiting for a free slot (max_parallel %d)", max)
-		} else if blockers, err := store.OpenBlockers(a.svc.DB, t.ID); err != nil {
+		} else if blockers, err := harness.OpenBlockers(a.svc.DB, t); err != nil {
 			return QueueStatus{}, err
 		} else if len(blockers) > 0 {
 			held = "blocked by " + strings.Join(blockers, ", ")

@@ -403,8 +403,13 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 		b.WriteString(steRule)
 	}
 	if on := harness.StackOn(task); on != "" {
-		fmt.Fprintf(b, "Stacked on %s: Conveyor rebases your branch onto %s's branch before each run (onto the default branch once %s is done), so push with `--force-with-lease`. "+
-			"Open your PR with `--base` set to %s's branch while %s is not done; never merge it before %s.\n", on, on, on, on, on, on)
+		branch := on + "'s branch"
+		if base, err := store.GetTaskByKey(db, on); err == nil && len(base.Repos) > 0 {
+			branch = "`" + base.Repos[0].Branch + "`"
+		}
+		fmt.Fprintf(b, "Stacked on %s: before each run Conveyor tries to rebase your branch onto %s in the repos the two tasks share (off it onto the default branch once %s is done); "+
+			"the run prompt says when it could not. Push with `--force-with-lease` after a rebase. While %s is open, open your PR with `--base %s`; never merge it before %s.\n",
+			on, branch, on, on, strings.Trim(branch, "`"), on)
 	}
 	return nil
 }

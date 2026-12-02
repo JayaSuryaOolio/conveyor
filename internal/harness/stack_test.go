@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -84,7 +85,25 @@ func TestStack(t *testing.T) {
 		t.Fatalf("after rewrite: %s commits over main", got)
 	}
 
-	// A squash-merges and is done: B drops A's commit and sits on origin/main.
+	// A dirty tree or a rebase in progress is left alone, with a note.
+	write(t, bWT, "wip")
+	if n := Restack(db, b); !strings.Contains(n, "not clean") {
+		t.Fatalf("dirty: %q", n)
+	}
+	os.Remove(filepath.Join(bWT, "wip"))
+	out, _ := exec.Command("git", "-C", bWT, "rev-parse", "--git-path", "rebase-merge").Output()
+	rm := strings.TrimSpace(string(out))
+	if !filepath.IsAbs(rm) {
+		rm = filepath.Join(bWT, rm)
+	}
+	os.MkdirAll(rm, 0o755)
+	if n := Restack(db, b); !strings.Contains(n, "rebase is in progress") || !dirExists(rm) {
+		t.Fatalf("rebasing: %q", n)
+	}
+	os.RemoveAll(rm)
+
+	// A is rewritten again, then squash-merges and is done before B runs: B drops A's old commit and sits on origin/main.
+	commit(wt, "a.txt", "three", "--amend")
 	git(t, wt, "checkout", "-q", "main")
 	git(t, wt, "merge", "-q", "--squash", aBranch)
 	git(t, wt, "commit", "-qm", "A (squash)")
@@ -96,4 +115,15 @@ func TestStack(t *testing.T) {
 	if got := count(bWT, "origin/main..HEAD"); got != "1" {
 		t.Fatalf("after merge: %s commits over main, want 1", got)
 	}
+	// Idempotent once off A.
+	head := func() string {
+		out, _ := exec.Command("git", "-C", bWT, "rev-parse", "HEAD").Output()
+		return string(out)
+	}
+	h := head()
+	if n := Restack(db, b); n != "" || head() != h {
+		t.Fatalf("second strip moved HEAD or noted %q", n)
+	}
 }
+
+func dirExists(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
