@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/JayaSuryaOolio/conveyor/internal/connectors"
+	"github.com/JayaSuryaOolio/conveyor/internal/harness"
 	"github.com/JayaSuryaOolio/conveyor/internal/playbook"
 	"github.com/JayaSuryaOolio/conveyor/internal/store"
 	"github.com/JayaSuryaOolio/conveyor/internal/workspace"
@@ -400,6 +401,10 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 	}
 	if slices.Contains(task.Labels, "reply:asd-ste100") {
 		b.WriteString(steRule)
+	}
+	if on := harness.StackOn(task); on != "" {
+		fmt.Fprintf(b, "Stacked on %s: Conveyor rebases your branch onto %s's branch before each run (onto the default branch once %s is done), so push with `--force-with-lease`. "+
+			"Open your PR with `--base` set to %s's branch while %s is not done; never merge it before %s.\n", on, on, on, on, on, on)
 	}
 	return nil
 }

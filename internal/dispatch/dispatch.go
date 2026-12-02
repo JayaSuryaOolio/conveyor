@@ -23,6 +23,7 @@ import (
 	"github.com/JayaSuryaOolio/conveyor/internal/claude"
 	"github.com/JayaSuryaOolio/conveyor/internal/core"
 	"github.com/JayaSuryaOolio/conveyor/internal/gh"
+	"github.com/JayaSuryaOolio/conveyor/internal/harness"
 	"github.com/JayaSuryaOolio/conveyor/internal/hook"
 	"github.com/JayaSuryaOolio/conveyor/internal/jira"
 	"github.com/JayaSuryaOolio/conveyor/internal/runner"
@@ -550,7 +551,7 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 				continue
 			}
 		}
-		if blockers, err := store.OpenBlockers(d.Svc.DB, t.ID); err != nil {
+		if blockers, err := harness.OpenBlockers(d.Svc.DB, t); err != nil {
 			return err
 		} else if len(blockers) > 0 {
 			continue
@@ -640,6 +641,9 @@ func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.C
 	}
 	if check.Decision != "" {
 		run.Prompt += "\n\n" + check.Decision
+	}
+	if note := harness.Restack(d.Svc.DB, task); note != "" {
+		run.Prompt += "\n\n" + note
 	}
 	if run, err = store.CreateRun(d.Svc.DB, run); err != nil {
 		return store.Run{}, err
