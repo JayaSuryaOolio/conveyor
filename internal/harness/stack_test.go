@@ -130,7 +130,8 @@ func TestStack(t *testing.T) {
 		git(t, wt, "merge", "-q", "--squash", br)
 		git(t, wt, "commit", "-qm", "squash "+br)
 	}
-	git(t, wt, "push", "-q", "origin", "main")
+	git(t, wt, "push", "-q", "origin", "main", aBr, cBr)
+	git(t, wt, "branch", "-q", "-D", aBr, cBr) // merged branches deleted locally; origin/<branch> remains
 	setStatus(a, store.StatusDone)
 	setStatus(c, store.StatusDone)
 	restack()

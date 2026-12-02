@@ -630,7 +630,7 @@ func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.C
 	}
 	if err := harness.Restack(d.Svc.DB, task); err != nil {
 		return store.Run{}, d.hold(task, "Not started: the stack label needs this task's branch rebuilt on its blockers' branches, and that failed, so every worktree was left as it was. "+
-			err.Error()+". Fix it, or remove the stack label, then move the task to todo.")
+			strings.TrimSuffix(strings.SplitN(err.Error(), "\n", 2)[0], ".")+". Fix it, or remove the stack label, then move the task to todo.")
 	}
 	bgRunner := d.runnerForTask(task)
 	settings, err := bgRunner.WriteSettings(d.Svc.Home, d.Svc.Bin)

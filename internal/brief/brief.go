@@ -413,12 +413,13 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 				on = append(on, fmt.Sprintf("%s: `%s`", r.RepoName, strings.Join(bs, "` + `")))
 			}
 		}
-		where := "the default branch (every blocker is merged)"
+		where := "the default branch (no open blockers)"
 		if len(on) > 0 {
 			where = "your open blockers' branches (" + strings.Join(on, "; ") + ")"
 		}
 		fmt.Fprintf(b, "Stacked: before each run Conveyor rebuilt your branch on %s, and it does so again before every run; a run never starts unless that worked. "+
-			"Push with `--force-with-lease`. Open your PR with `--base` set to the first branch listed for its repo (the default branch once that blocker is merged); never merge it before its blockers.\n", where)
+			"Push with `--force-with-lease`. Rebase, never merge, other branches into yours: the rebuild keeps only your non-merge commits. "+
+			"Open your PR with `--base` set to the first branch listed for its repo (the default branch once that blocker is merged); with more than one listed, its diff also shows the others' commits until they merge. Never merge it before its blockers.\n", where)
 	}
 	return nil
 }

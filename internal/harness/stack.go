@@ -73,11 +73,11 @@ func Restack(db *sql.DB, t store.Task) error {
 	if err != nil {
 		return err
 	}
-	type built struct{ wt, branch string }
+	type built struct{ wt, branch, old string }
 	var done []built
-	restore := func() {
+	restore := func() { // put every moved repo back on its branch at its old commit
 		for _, d := range done {
-			workspace.Git(d.wt, "checkout", "-q", d.branch)
+			workspace.Git(d.wt, "checkout", "-q", "-B", d.branch, d.old)
 		}
 	}
 	for _, tr := range t.Repos {
@@ -95,9 +95,13 @@ func Restack(db *sql.DB, t store.Task) error {
 		if len(all) == 0 {
 			continue
 		}
+		old, err := workspace.Git(*tr.WorktreePath, "rev-parse", "HEAD")
+		if err != nil {
+			return fmt.Errorf("%s: %w", tr.RepoName, err)
+		}
 		moved, err := rebuild(db, *tr.WorktreePath, tr, bases[tr.RepoID], all)
 		if moved {
-			done = append(done, built{*tr.WorktreePath, tr.Branch})
+			done = append(done, built{*tr.WorktreePath, tr.Branch, old})
 		}
 		if err != nil {
 			restore()
@@ -132,19 +136,23 @@ func rebuild(db *sql.DB, wt string, tr store.TaskRepo, open, all []string) (move
 	}
 	exclude := []string{main}
 	for _, b := range all {
-		if _, err := workspace.Git(wt, "rev-parse", "--verify", "--quiet", "refs/heads/"+b); err != nil {
+		ref := "refs/heads/" + b
+		if _, err := workspace.Git(wt, "rev-parse", "--verify", "--quiet", ref); err != nil {
 			if slices.Contains(open, b) {
 				return false, fmt.Errorf("blocker branch %s does not exist", b)
 			}
-			continue // a merged blocker's branch was deleted: its commits stay
+			ref = "refs/remotes/origin/" + b // a merged blocker's local branch was deleted
+			if _, err := workspace.Git(wt, "rev-parse", "--verify", "--quiet", ref); err != nil {
+				continue // ponytail: no ref left, so a squash-merged blocker's commits get replayed; record tips if that bites
+			}
 		}
-		exclude = append(exclude, b)
-		if fp, err := workspace.Git(wt, "merge-base", "--fork-point", b, "HEAD"); err == nil {
+		exclude = append(exclude, ref)
+		if fp, err := workspace.Git(wt, "merge-base", "--fork-point", ref, "HEAD"); err == nil {
 			exclude = append(exclude, fp)
 		}
 	}
 	notList := append([]string{"--not"}, exclude...)
-	out, err := workspace.Git(wt, append([]string{"rev-list", "--reverse", "--no-merges", "HEAD"}, notList...)...)
+	out, err := workspace.Git(wt, append([]string{"rev-list", "--topo-order", "--reverse", "--no-merges", "HEAD"}, notList...)...)
 	if err != nil {
 		return false, err
 	}
