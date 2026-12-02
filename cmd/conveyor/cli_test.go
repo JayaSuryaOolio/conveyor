@@ -873,3 +873,47 @@ func TestHarnessModelsCLI(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+// From an agent session, `task comment` on another task's key is sent as a task message from the
+// session's task (it wakes the target); on its own key it stays an agent comment.
+func TestAgentCommentOnOtherTaskIsMessage(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	if b, err := exec.Command("git", "-C", repo, "init", "-b", "main").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, b)
+	}
+	cv(t, home, "repo", "add", repo)
+	cv(t, home, "task", "new", "Sender", "--repo", filepath.Base(repo))
+	cv(t, home, "task", "new", "Target", "--repo", filepath.Base(repo), "--todo")
+	cwd := filepath.Join(home, "workspaces", "CV-1", "repo")
+	os.MkdirAll(cwd, 0o755)
+	comment := func(key, body string) string {
+		c := exec.Command(bin, "--home", home, "task", "comment", key, body)
+		c.Dir, c.Env = cwd, append(os.Environ(), "CONVEYOR_HOOKS="+home)
+		b, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("task comment %s: %v\n%s", key, err, b)
+		}
+		return string(b)
+	}
+	if out := comment("CV-2", "please rebase"); !strings.Contains(out, "CV-2: queued") {
+		t.Fatalf("not sent as a message: %q", out)
+	}
+	comment("CV-1", "note to self")
+	source := func(key string) (author, src string) {
+		var task struct {
+			Comments []struct{ Author, Source string } `json:"comments"`
+		}
+		if err := json.Unmarshal([]byte(cv(t, home, "task", "show", key, "--thread", "--json")), &task); err != nil || len(task.Comments) == 0 {
+			t.Fatalf("show %s: %v %+v", key, err, task)
+		}
+		c := task.Comments[len(task.Comments)-1]
+		return c.Author, c.Source
+	}
+	if a, s := source("CV-2"); a != store.AuthorSystem || s != core.SourceTask+"CV-1" {
+		t.Errorf("CV-2 got %s/%s, want system/task:CV-1", a, s)
+	}
+	if a, s := source("CV-1"); a != store.AuthorAgent || s != "" {
+		t.Errorf("CV-1 got %s/%s, want agent", a, s)
+	}
+}

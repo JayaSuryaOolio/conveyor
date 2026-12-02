@@ -333,7 +333,8 @@ func commentAuthor(as string) (string, error) {
 }
 
 // taskComment posts a comment (human, or agent from an agent session, see commentAuthor). Once a PR of the task is merged it starts
-// a follow-up sub-task, unless --ask (requeue to answer) or --note (just comment).
+// a follow-up sub-task, unless --ask (requeue to answer) or --note (just comment). From an agent session
+// on another task's key (no --as), it is sent as a task message from the session's task (see taskMessage).
 func taskComment(s *core.Service, args []string) error {
 	fs := flag.NewFlagSet("task comment", flag.ContinueOnError)
 	ask := fs.Bool("ask", false, "after a merged PR: requeue the task to answer, without changing code")
@@ -362,6 +363,18 @@ func taskComment(s *core.Service, args []string) error {
 			return fmt.Errorf("read stdin: %w", err)
 		}
 		body = strings.TrimSpace(body)
+	}
+	// An agent session commenting on another task means to reach that task's agent: send it as a task
+	// message from the session's task, which wakes the target. An agent comment would sit unread.
+	if cwd, _ := os.Getwd(); *as == "" && author == store.AuthorAgent {
+		from := workspace.KeyFromCwd(s.Home, cwd)
+		if _, err := store.GetTaskByKey(s.DB, from); err == nil && !strings.EqualFold(from, args[0]) {
+			res, err := s.Message(from, args[0], body, after, false)
+			if err == nil {
+				fmt.Fprintln(out, res)
+			}
+			return err
+		}
 	}
 	_, err = s.AddComment(args[0], author, body, after)
 	return err
