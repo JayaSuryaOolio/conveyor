@@ -192,6 +192,39 @@ func TestBlockedTaskWaits(t *testing.T) {
 	}
 }
 
+// stack: a blocker in review lets the task start, on the blocker's branch; a restack that fails parks it in needs_you.
+func TestStackedTaskStartsOnBlockerInReview(t *testing.T) {
+	e := setup(t)
+	blocker := e.task(t, "first", 0)
+	waiting := e.task(t, "second", 0)
+	store.AddLink(e.db, blocker.ID, waiting.ID, store.LinkBlocks)
+	store.AddLabel(e.db, waiting.ID, store.LabelStack)
+	e.tick(t) // blocker launches and gets its worktree
+	bwt := *e.get(t, blocker.ID).Repos[0].WorktreePath
+	git(t, bwt, "commit", "--allow-empty", "-m", "blocker work")
+	e.db.Exec(`UPDATE tasks SET status=? WHERE id=?`, store.StatusReview, blocker.ID)
+	e.tick(t)
+	w := e.get(t, waiting.ID)
+	if w.Status != store.StatusRunning {
+		t.Fatalf("stacked task did not start: %s", w.Status)
+	}
+	if err := exec.Command("git", "-C", *w.Repos[0].WorktreePath, "merge-base", "--is-ancestor", e.get(t, blocker.ID).Repos[0].Branch, "HEAD").Run(); err != nil {
+		t.Fatal("stacked task's branch is not on its blocker's branch")
+	}
+
+	// A blocker in review whose branch does not exist: not started, a system comment says why.
+	ghost := e.task(t, "ghost", 0)
+	held := e.task(t, "third", 0)
+	e.db.Exec(`UPDATE tasks SET status=? WHERE id=?`, store.StatusReview, ghost.ID)
+	store.AddLink(e.db, ghost.ID, held.ID, store.LinkBlocks)
+	store.AddLabel(e.db, held.ID, store.LabelStack)
+	e.tick(t)
+	cs, _ := store.ListComments(e.db, held.ID)
+	if got := e.get(t, held.ID).Status; got != store.StatusNeedsYou || len(cs) == 0 || !strings.Contains(cs[len(cs)-1].Body, "does not exist") {
+		t.Fatalf("held task: status %s, comments %+v", got, cs)
+	}
+}
+
 // Backlog is parked: clearing blockers never starts it. Only todo tasks auto-start (TestBlockedTaskWaits).
 func TestBacklogTaskStaysParkedWhenBlockerDone(t *testing.T) {
 	e := setup(t)

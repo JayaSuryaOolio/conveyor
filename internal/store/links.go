@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -206,6 +207,35 @@ func OpenBlockers(db *sql.DB, taskID int64) ([]string, error) {
 		keys = append(keys, k)
 	}
 	return keys, rows.Err()
+}
+
+// Blockers returns the tasks that directly block taskID, in any status, oldest first.
+func Blockers(db *sql.DB, taskID int64) ([]Task, error) {
+	rows, err := db.Query(`SELECT from_id FROM task_links WHERE kind=? AND to_id=? ORDER BY from_id`, LinkBlocks, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("blockers: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan blocker: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	var out []Task
+	for _, id := range ids {
+		t, err := GetTask(db, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // soft-deleted
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 func listRefs(db *sql.DB, q string, args ...any) ([]TaskRef, error) {
