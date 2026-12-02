@@ -65,9 +65,10 @@ func ListLabels(db *sql.DB) ([]string, error) {
 const (
 	LabelApproved = "approved" // queues a "spec approved" comment (core.AddLabel)
 	LabelArchived = "archived" // prune-closed keeps the task row
+	LabelStack    = "stack"    // blockers in review stop blocking; runs restack onto their branches (harness.Restack)
 )
 
-var ReservedLabels = []string{LabelApproved, LabelArchived}
+var ReservedLabels = []string{LabelApproved, LabelArchived, LabelStack}
 
 // AddLabel creates the label if new (names are case-insensitive, trimmed) and puts it on the task. Adding twice is a no-op.
 // A custom spelling of a reserved label (e.g. "Archived") is rejected.

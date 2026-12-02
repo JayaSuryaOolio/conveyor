@@ -23,6 +23,7 @@ import (
 	"github.com/JayaSuryaOolio/conveyor/internal/claude"
 	"github.com/JayaSuryaOolio/conveyor/internal/core"
 	"github.com/JayaSuryaOolio/conveyor/internal/gh"
+	"github.com/JayaSuryaOolio/conveyor/internal/harness"
 	"github.com/JayaSuryaOolio/conveyor/internal/hook"
 	"github.com/JayaSuryaOolio/conveyor/internal/jira"
 	"github.com/JayaSuryaOolio/conveyor/internal/runner"
@@ -550,7 +551,7 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 				continue
 			}
 		}
-		if blockers, err := store.OpenBlockers(d.Svc.DB, t.ID); err != nil {
+		if blockers, err := harness.OpenBlockers(d.Svc.DB, t); err != nil {
 			return err
 		} else if len(blockers) > 0 {
 			continue
@@ -569,6 +570,9 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 			continue
 		}
 		run, err := d.start(ctx, t, pending)
+		if errors.Is(err, errHeld) {
+			continue
+		}
 		if err != nil {
 			d.logf("launch %s: %v", t.Key, err)
 			if ferr := d.fail(t, run, err); ferr != nil {
@@ -604,11 +608,29 @@ func (d *Dispatcher) missingSkills(t store.Task) []string {
 	return slices.DeleteFunc(want, func(s string) bool { return have[s] })
 }
 
+// errHeld is start's error when it parked the task in needs_you with a system comment instead of launching.
+var errHeld = errors.New("held")
+
+// hold parks the task in needs_you with note as a system comment.
+func (d *Dispatcher) hold(t store.Task, note string) error {
+	if _, err := store.AddComment(d.Svc.DB, store.Comment{TaskID: t.ID, Author: store.AuthorSystem, Body: note}); err != nil {
+		return err
+	}
+	if _, err := store.UpdateTaskStatus(d.Svc.DB, t.ID, store.StatusNeedsYou, store.ActorSystem); err != nil {
+		return err
+	}
+	return errHeld
+}
+
 // start launches one run. On error the returned run is the launching row if one was created.
 func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.Comment) (store.Run, error) {
 	task, err := workspace.Ensure(d.Svc.DB, d.Svc.Home, task)
 	if err != nil {
 		return store.Run{}, err
+	}
+	if err := harness.Restack(d.Svc.DB, task); err != nil {
+		return store.Run{}, d.hold(task, "Not started: the stack label needs this task's branch rebuilt on its blockers' branches, and that failed, so every worktree was left as it was. "+
+			strings.TrimSuffix(strings.SplitN(err.Error(), "\n", 2)[0], ".")+". Fix it, or remove the stack label, then move the task to todo.")
 	}
 	bgRunner := d.runnerForTask(task)
 	settings, err := bgRunner.WriteSettings(d.Svc.Home, d.Svc.Bin)

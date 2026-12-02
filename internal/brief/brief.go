@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/JayaSuryaOolio/conveyor/internal/connectors"
+	"github.com/JayaSuryaOolio/conveyor/internal/harness"
 	"github.com/JayaSuryaOolio/conveyor/internal/playbook"
 	"github.com/JayaSuryaOolio/conveyor/internal/store"
 	"github.com/JayaSuryaOolio/conveyor/internal/workspace"
@@ -400,6 +401,25 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 	}
 	if slices.Contains(task.Labels, "reply:asd-ste100") {
 		b.WriteString(steRule)
+	}
+	if harness.Stacked(task) {
+		bases, err := harness.StackBases(db, task)
+		if err != nil {
+			return err
+		}
+		var on []string
+		for _, r := range task.Repos {
+			if bs := bases[r.RepoID]; len(bs) > 0 {
+				on = append(on, fmt.Sprintf("%s: `%s`", r.RepoName, strings.Join(bs, "` + `")))
+			}
+		}
+		where := "the default branch (no open blockers)"
+		if len(on) > 0 {
+			where = "your open blockers' branches (" + strings.Join(on, "; ") + ")"
+		}
+		fmt.Fprintf(b, "Stacked: before each run Conveyor rebuilt your branch on %s, and it does so again before every run; a run never starts unless that worked. "+
+			"Push with `--force-with-lease`. Rebase, never merge, other branches into yours: the rebuild keeps only your non-merge commits. "+
+			"Open your PR with `--base` set to the first branch listed for its repo (the default branch once that blocker is merged); with more than one listed, its diff also shows the others' commits until they merge. Never merge it before its blockers.\n", where)
 	}
 	return nil
 }
