@@ -405,7 +405,7 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 	if on := harness.StackOn(task); on != "" {
 		branch := on + "'s branch"
 		if base, err := store.GetTaskByKey(db, on); err == nil && len(base.Repos) > 0 {
-			branch = "`" + base.Repos[0].Branch + "`"
+			branch = "`" + base.Repos[0].Branch + "`" // a task's repos share one branch name (cv/<KEY>-<slug>)
 		}
 		fmt.Fprintf(b, "Stacked on %s: before each run Conveyor tries to rebase your branch onto %s in the repos the two tasks share (off it onto the default branch once %s is done); "+
 			"the run prompt says when it could not. Push with `--force-with-lease` after a rebase. While %s is open, open your PR with `--base %s`; never merge it before %s.\n",

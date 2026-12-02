@@ -77,6 +77,7 @@ func TestStack(t *testing.T) {
 	}
 
 	// A's commit is rewritten (review fix): B follows without replaying the old one.
+	write(t, bWT, "untracked") // untracked files do not stop a restack
 	commit(wt, "a.txt", "two", "--amend")
 	if n := Restack(db, b); n != "" {
 		t.Fatal(n)
@@ -86,11 +87,11 @@ func TestStack(t *testing.T) {
 	}
 
 	// A dirty tree or a rebase in progress is left alone, with a note.
-	write(t, bWT, "wip")
+	os.WriteFile(filepath.Join(bWT, "b.txt"), []byte("edited"), 0o644)
 	if n := Restack(db, b); !strings.Contains(n, "not clean") {
 		t.Fatalf("dirty: %q", n)
 	}
-	os.Remove(filepath.Join(bWT, "wip"))
+	git(t, bWT, "checkout", "--", "b.txt")
 	out, _ := exec.Command("git", "-C", bWT, "rev-parse", "--git-path", "rebase-merge").Output()
 	rm := strings.TrimSpace(string(out))
 	if !filepath.IsAbs(rm) {

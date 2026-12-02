@@ -58,7 +58,7 @@ func Restack(db *sql.DB, t store.Task) string {
 			note(tr.RepoName, "a rebase is in progress; finish or abort it, then rebase onto %s", bb)
 			continue
 		}
-		if out, err := workspace.Git(wt, "status", "--porcelain"); err != nil || out != "" {
+		if out, err := workspace.Git(wt, "status", "--porcelain", "--untracked-files=no"); err != nil || out != "" {
 			note(tr.RepoName, "the worktree is not clean, so it was not rebased onto %s; commit, then rebase", bb)
 			continue
 		}
