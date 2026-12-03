@@ -121,9 +121,9 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 	if event == "UserPromptSubmit" {
 		return "", onPrompt(db, task, run)
 	}
-	// agy's Stop payload carries no last_assistant_message (seen on CV-251A run 1941); its reply is in the log.
+	// agy's Stop payload carries no last_assistant_message; its reply is in the log.
 	if p.LastAssistantMessage == "" && run.Runner == "agy" {
-		if b, err := os.ReadFile(agy.BgLogPath(home, task.Key)); err == nil {
+		if b, rerr := os.ReadFile(agy.BgLogPath(home, task.Key)); rerr == nil {
 			p.LastAssistantMessage = agy.LastTurnOutput(string(b))
 		}
 	}
