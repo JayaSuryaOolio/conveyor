@@ -269,6 +269,7 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 			run.ToolFailures = string(b)
 		} // a read error is already recorded by Sum above
 	}
+	endedBefore := run.EndedAt != nil // a Stop after the run already ended is a new turn, not a rewrite of the earlier reply
 	run.FinalMessage = &final
 	ended := time.Now().UTC().Format(time.RFC3339)
 	run.Status, run.EndedAt = "finished", &ended
@@ -304,7 +305,12 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 		body = block.Summary
 	}
 	if body != "" {
-		if _, err := store.PostRunComment(db, store.Comment{TaskID: task.ID, Author: store.AuthorAgent, Body: body, RunID: &run.ID}); err != nil {
+		c := store.Comment{TaskID: task.ID, Author: store.AuthorAgent, Body: body, RunID: &run.ID}
+		post := store.PostRunComment
+		if endedBefore {
+			post = store.AddComment
+		}
+		if _, err := post(db, c); err != nil {
 			return err
 		}
 	}
