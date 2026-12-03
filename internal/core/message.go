@@ -11,6 +11,11 @@ import (
 // "from CV-5", so a reader can tell a task's message from the app's own.
 const SourceTask = "task:"
 
+// SourcePRReview is the comment source of PR review feedback (Conveyor's own check, or an automation or
+// connector whose comment action sets `pr_review`). The dispatcher starts a fresh session for it unless the
+// task's last run was also a PR review run.
+const SourcePRReview = "pr-review"
+
 // MaxReplyRequests caps the --reply messages between two tasks (either direction) since the last human
 // comment on either, so two agents cannot keep each other busy without a human seeing it.
 const MaxReplyRequests = 3

@@ -645,7 +645,7 @@ func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.C
 	if err != nil {
 		return store.Run{}, err
 	}
-	prev, err := d.resumable(task, sessionDirective(delta))
+	prev, err := d.resumable(task, sessionDirective(delta), delta)
 	if err != nil {
 		return store.Run{}, err
 	}
@@ -801,11 +801,16 @@ func sessionDirective(delta []store.Comment) string {
 	return mode
 }
 
+// allPRReview reports whether cs is non-empty and every comment is PR review feedback.
+func allPRReview(cs []store.Comment) bool {
+	return len(cs) > 0 && !slices.ContainsFunc(cs, func(c store.Comment) bool { return c.Source != core.SourcePRReview })
+}
+
 // resumable returns the latest auto run if it can be resumed: finished, with session and bg ids, and a small
 // context. directive "fresh" never resumes; "resume" ignores resume_threshold and the rules below.
 // With no directive, a task whose last run failed, and an epic root in build or verify (it is about to check
 // the AC), start fresh: a session judging its own failed attempt or its own plan tends to repeat it.
-func (d *Dispatcher) resumable(task store.Task, directive string) (*store.Run, error) {
+func (d *Dispatcher) resumable(task store.Task, directive string, delta []store.Comment) (*store.Run, error) {
 	if directive == "" {
 		stage := store.EpicStage(task)
 		if task.ConsecutiveFailures > 0 || store.IsEpic(task) && (stage == store.StageBuild || stage == store.StageVerify) {
@@ -815,6 +820,9 @@ func (d *Dispatcher) resumable(task store.Task, directive string) (*store.Run, e
 	if directive == "fresh" {
 		return nil, nil
 	}
+	if directive == "" && len(delta) > 0 && allPRReview(delta) {
+		directive = "pr-review" // fresh unless the latest auto run was a PR review too, checked below
+	}
 	runs, err := store.ListRuns(d.Svc.DB, task.ID)
 	if err != nil {
 		return nil, err
@@ -823,6 +831,16 @@ func (d *Dispatcher) resumable(task store.Task, directive string) (*store.Run, e
 		r := runs[i]
 		if r.Kind != "auto" {
 			continue
+		}
+		if directive == "pr-review" {
+			directive = ""
+			prev, err := store.ListConsumedComments(d.Svc.DB, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !allPRReview(prev) {
+				return nil, nil
+			}
 		}
 		if r.Status == "finished" && r.SessionID != nil && r.BgID != nil && (directive == "resume" || r.CtxPeak < int64(d.intSetting("resume_threshold"))) {
 			return &r, nil
