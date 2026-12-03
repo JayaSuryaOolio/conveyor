@@ -61,6 +61,7 @@ conveyor epic review-check KEY [--step N]   # one PR review check: new feedback 
 conveyor review-webhook [--status|--stop]   # opt-in connector (examples/review-webhooks.json, embedded in package examples): loopback listener + `gh webhook forward` per repo with an open PR; a review event schedules that task's check now. Starts detached (re-execs `--serve`), pid `<home>/apps/<app-id>.pid`, log `logs/app/<app-id>.log` (`--app`, default `review-webhooks`)
 conveyor jira source|sync EPIC ...      # Jira epic source (internal/jira): dispatcher poller (app or daemon) ticks 30s, pulls sources past interval_sec; errors land on the source's last_error
 conveyor daemon                       # dispatcher in the foreground
+conveyor detect [--fix]               # agent runners found (claude, agy) and the active default_runner; --fix sets default_runner if it is missing or not installed
 ```
 
 Use a throwaway home for experiments: `conveyor --home $(mktemp -d) ...`. Never point tests at `~/.conveyor` or write to the real `~/.claude/agents`.

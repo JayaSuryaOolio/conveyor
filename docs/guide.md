@@ -346,6 +346,7 @@ conveyor automation list|add|enable|disable|run|rm
 conveyor app list|presets|add|install|export|run|enable|disable|rm|open
 conveyor plugin status|install|uninstall [claude|agy]   # `hooks` is an alias
 conveyor detect [--fix]                        # agent runners found, active default_runner
+conveyor harness grade RUNNER GRADE | models [--json] | stale --current MODEL [--ledger FILE]   # GRADE easy|medium|hard -> model for `task new --model`; finished runs per (runner, model); ledger rows by an older model
 conveyor review-webhook [--status|--stop]      # opt-in review-webhooks connector (see Connectors)
 conveyor config list [--reveal] | get <key> [--reveal] | set <key> <value>
 conveyor state export [file] | import <file> [--repo A=name ...] | backup [--keep N]
