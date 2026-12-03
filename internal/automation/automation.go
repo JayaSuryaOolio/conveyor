@@ -95,7 +95,9 @@ type action struct {
 	TaskStatus  string   `json:"task_status"`
 	TaskKey     string   `json:"task_key"`
 	Body        string   `json:"body"`
-	Args        []string `json:"args"`
+	// PRReview marks a comment action as PR review feedback (core.SourcePRReview), so the task's session starts fresh.
+	PRReview bool     `json:"pr_review"`
+	Args     []string `json:"args"`
 }
 
 // precheck runs `sh -c script`. ok is false when it exits non-zero; out is stdout (≤ 8 KB).
@@ -204,7 +206,11 @@ func (act action) run(ctx context.Context, svc *core.Service, name, kind, out, k
 		if key == "" || act.Body == "" {
 			return "", errors.New("comment needs task_status or task_key, and body")
 		}
-		if _, err := svc.AddComment(key, store.AuthorSystem, sub(act.Body), core.FollowUp); err != nil {
+		source := ""
+		if act.PRReview {
+			source = core.SourcePRReview
+		}
+		if _, err := svc.AddCommentVia(key, store.AuthorSystem, source, sub(act.Body), core.FollowUp); err != nil {
 			return "", err
 		}
 		return "commented on " + key, nil
@@ -351,7 +357,7 @@ var Templates = map[string]store.Automation{
 		Schedule:   "*/15 * * * *",
 		Precheck:   `gh pr view "$CONVEYOR_TASK_PR" --json reviews,comments --jq '[.reviews[],.comments[]] | map(select(.updatedAt > env.SINCE)) | length' | grep -qv '^0$'`,
 		ActionKind: "comment",
-		ActionArg:  `{"task_status":"review","body":"New PR review comments since the last sweep. Address them, push, and reply on the PR threads."}`,
+		ActionArg:  `{"task_status":"review","pr_review":true,"body":"New PR review comments since the last sweep. Address them, push, and reply on the PR threads."}`,
 		Enabled:    true,
 	},
 	"prune-closed": {

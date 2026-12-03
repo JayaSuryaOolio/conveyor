@@ -203,7 +203,7 @@ An automation has a name, a standard 5-field cron schedule, an optional shell pr
 Kinds:
 
 - `create_task`: `{title, description, repos, agent, start}`. `agent` is optional (a Claude agent name, as on a task).
-- `comment`: `{task_key | task_status, body}`. With `task_status` it comments on every task in that status, running the precheck once per task with `CONVEYOR_TASK_KEY`, `CONVEYOR_TASK_BRANCH` and `CONVEYOR_TASK_PR` set.
+- `comment`: `{task_key | task_status, body, pr_review?}`. `pr_review: true` marks the comment as PR review feedback, so the task starts a fresh session unless its last run was also a PR review (a connector automation sets it the same way in `action_arg`). With `task_status` it comments on every task in that status, running the precheck once per task with `CONVEYOR_TASK_KEY`, `CONVEYOR_TASK_BRANCH` and `CONVEYOR_TASK_PR` set.
 - `cli`: `{args}`, run as a `conveyor` command.
 
 Built-in templates: `pr-sweep` (every 15 minutes, comments on tasks in review that have new PR reviews) and `state-backup`:

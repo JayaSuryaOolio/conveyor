@@ -226,3 +226,8 @@ func ReplyRequestsSinceHuman(db *sql.DB, a, b Task) (int, error) {
 	}
 	return n, nil
 }
+
+// ListConsumedComments returns the comments a run delivered, i.e. what triggered it.
+func ListConsumedComments(db *sql.DB, runID int64) ([]Comment, error) {
+	return queryComments(db, `consumed_by_run_id=?`, runID)
+}

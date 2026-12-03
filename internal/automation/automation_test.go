@@ -97,6 +97,19 @@ func TestRunOneCreateTask(t *testing.T) {
 	}
 }
 
+func TestRunOneCommentPRReview(t *testing.T) {
+	svc, _ := env(t)
+	svc.CreateTask(core.NewTaskInput{Title: "T", Repos: []string{"a"}})
+	a := mk(t, "comment", `{"task_key":"CV-1","pr_review":true,"body":"hi"}`, `printf yo`)
+	if _, err := RunOne(context.Background(), svc, a); err != nil {
+		t.Fatal(err)
+	}
+	tk, _ := store.GetTaskByKey(svc.DB, "CV-1")
+	if cs, _ := store.ListComments(svc.DB, tk.ID); len(cs) != 1 || cs[0].Source != core.SourcePRReview {
+		t.Fatalf("%+v", cs)
+	}
+}
+
 func TestRunOneCommentKey(t *testing.T) {
 	svc, _ := env(t)
 	svc.CreateTask(core.NewTaskInput{Title: "T", Repos: []string{"a"}})

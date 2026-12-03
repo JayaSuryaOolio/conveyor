@@ -292,6 +292,36 @@ func TestResumeVsFresh(t *testing.T) {
 	}
 }
 
+// A PR review comment starts fresh unless the latest run was itself triggered by PR review comments.
+func TestPRReviewFreshUnlessLastWasPRReview(t *testing.T) {
+	for _, tc := range []struct {
+		prevSource, body string
+		resume           bool
+	}{
+		{"", "", false},                 // last run was a work run
+		{core.SourcePRReview, "", true}, // last run was a PR review
+		{"", "#resume go on", true},     // explicit directive wins
+	} {
+		e := setup(t)
+		tk := e.task(t, "t", 0)
+		r, _ := store.CreateRun(e.db, store.Run{TaskID: tk.ID, Kind: "auto", Mode: "fresh", Status: "launching"})
+		sess, bg := "sess-1", "oldbg001"
+		r.SessionID, r.BgID, r.Status, r.CtxPeak = &sess, &bg, "finished", 1000
+		store.UpdateRun(e.db, r)
+		prev, _ := store.AddComment(e.db, store.Comment{TaskID: tk.ID, Author: store.AuthorSystem, Source: tc.prevSource, Body: "earlier"})
+		store.ConsumeComments(e.db, []int64{prev.ID}, r.ID)
+		store.AddComment(e.db, store.Comment{TaskID: tk.ID, Author: store.AuthorSystem, Source: core.SourcePRReview, Body: "PR review on x"})
+		if tc.body != "" {
+			store.AddComment(e.db, store.Comment{TaskID: tk.ID, Author: store.AuthorHuman, Body: tc.body})
+		}
+		e.now = time.Now().Add(time.Minute)
+		e.tick(t)
+		if a := strings.Join(launches(t, e.fake)[0], " "); strings.Contains(a, "--resume") != tc.resume {
+			t.Errorf("%+v: resume=%v: %q", tc, !tc.resume, a)
+		}
+	}
+}
+
 func TestMaxParallel(t *testing.T) {
 	e := setup(t)
 	store.SetSetting(e.db, "max_parallel", "1")

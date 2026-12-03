@@ -208,7 +208,7 @@ func ReviewCheck(ctx context.Context, svc *core.Service, key string, step int) (
 		if x := connectors.Injected(svc.DB, false, func(i connectors.ManifestInject) string { return i.Review }); x != "" {
 			body.WriteString("\n" + x)
 		}
-		_, err := svc.AddComment(key, store.AuthorSystem, strings.TrimSpace(body.String()), core.FollowUp)
+		_, err := svc.AddCommentVia(key, store.AuthorSystem, core.SourcePRReview, strings.TrimSpace(body.String()), core.FollowUp)
 		return "new review feedback", err
 	case open > 0 && step < len(backoff):
 		return "nothing new", ScheduleCheck(svc.DB, t, backoff[step], step+1)
