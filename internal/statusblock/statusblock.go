@@ -2,6 +2,7 @@
 package statusblock
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -121,4 +122,53 @@ func emptySpawn(v string) bool {
 	title, _, _ := strings.Cut(v, "|")
 	title = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(title), "[todo]"))
 	return title == "" || strings.EqualFold(title, "none")
+}
+
+// lists names the repeatable lines of b, so held-block code can treat them alike.
+func (b *Block) lists() map[string]*[]string {
+	return map[string]*[]string{"learning": &b.Learnings, "decision": &b.Decisions, "finding": &b.Findings,
+		"dispute": &b.Disputes, "undispute": &b.Undisputes, "spawn": &b.Spawn}
+}
+
+var listKeys = []string{"learning", "decision", "finding", "dispute", "undispute", "spawn"}
+var heldRe = regexp.MustCompile(`(?s)\s*<held>(.*?)</held>`)
+
+// Held renders b's repeatable lines as a "<held>" tail, for a reply whose status block is dropped because
+// the Stop was blocked. "" when there are none. ExtractHeld reads it back.
+func (b Block) Held() string {
+	var sb strings.Builder
+	for _, k := range listKeys {
+		for _, v := range *b.lists()[k] {
+			fmt.Fprintf(&sb, "%s: %s\n", k, strings.Join(strings.Fields(v), " "))
+		}
+	}
+	if sb.Len() == 0 {
+		return ""
+	}
+	return "<held>\n" + sb.String() + "</held>"
+}
+
+// ExtractHeld strips every "<held>" tail from msg and returns their lines in one Block.
+func ExtractHeld(msg string) (held Block, rest string) {
+	for _, m := range heldRe.FindAllStringSubmatch(msg, -1) {
+		h, _ := parseBody("status: done\n" + m[1])
+		held.Merge(h)
+	}
+	return held, strings.TrimSpace(heldRe.ReplaceAllString(msg, ""))
+}
+
+// Merge appends o's repeatable lines to b, skipping any b already has.
+func (b *Block) Merge(o Block) {
+	for k, src := range o.lists() {
+		dst := b.lists()[k]
+	next:
+		for _, v := range *src {
+			for _, have := range *dst {
+				if have == v {
+					continue next
+				}
+			}
+			*dst = append(*dst, v)
+		}
+	}
 }

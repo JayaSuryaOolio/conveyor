@@ -90,6 +90,45 @@ func TestStopCompletionCheckBlocksThenFinishes(t *testing.T) {
 	}
 }
 
+// A blocked Stop's decision/finding/learning/spawn lines are carried to the run's final Stop.
+func TestBlockedStopKeepsBlockLines(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	store.AddLabel(e.db, e.task.ID, "skill:tdd")
+	wt, _ := e.worktree(t)
+	os.WriteFile(filepath.Join(wt, "dirty"), []byte("d"), 0o644) // uncommitted: the first Stop is blocked
+	tp := writeTranscript(t, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}`)
+	e.run(t, "auto", "running", "S1", "p")
+	blocked := "Answer.\n<conveyor>\nstatus: done\nsummary: s\nlearning: held learning\ndecision: held d — why\ndecision: both d — why\nfinding: held f (source: test)\nspawn: held child | do it\n</conveyor>"
+	if out, err := e.fireOut(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": blocked, "transcript_path": tp}); err != nil || !strings.Contains(out, "block") {
+		t.Fatalf("first stop not blocked: %q %v", out, err)
+	}
+	os.Remove(filepath.Join(wt, "dirty"))
+	final := "Done.\n<conveyor>\nstatus: done\nsummary: s\ndecision: both d — why\ndecision: final d — why\n</conveyor>"
+	if out, err := e.fireOut(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": final, "transcript_path": tp, "stop_hook_active": true}); err != nil || out != "" {
+		t.Fatalf("second stop: %q %v", out, err)
+	}
+	ds, _ := store.ListDecisions(e.db, e.task.ID)
+	var got []string
+	for _, d := range ds {
+		got = append(got, d.Kind+":"+d.Body)
+	}
+	if want := "decision:held d — why decision:both d — why decision:final d — why finding:held f (source: test)"; strings.Join(got, " ") != want {
+		t.Errorf("entries %q, want %q", strings.Join(got, " "), want)
+	}
+	if ls, _ := store.ListLearnings(e.db); len(ls) != 1 || ls[0].Body != "held learning" {
+		t.Errorf("learnings %+v", ls)
+	}
+	var kids int
+	e.db.QueryRow(`SELECT COUNT(*) FROM tasks WHERE parent_id=? AND title='held child'`, e.task.ID).Scan(&kids)
+	if kids != 1 {
+		t.Errorf("held child spawned %d times, want 1", kids)
+	}
+	cs, _ := store.ListComments(e.db, e.task.ID)
+	if len(cs) != 1 || strings.Contains(cs[0].Body, "<held>") || !strings.HasPrefix(cs[0].Body, "Answer.") {
+		t.Errorf("comments %+v", cs)
+	}
+}
+
 func TestCompletionGapsSatisfied(t *testing.T) {
 	e := setup(t, store.StatusRunning)
 	store.AddLabel(e.db, e.task.ID, "skill:tdd")
