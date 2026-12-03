@@ -295,6 +295,9 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 	if run.Kind != "auto" {
 		return settleInteractive(db, task)
 	}
+	if !hasBlock { // the task goes to needs_you; the event says why (agy may not have flushed its log yet)
+		store.RecordEvent(db, task.ID, "error", fmt.Sprintf("run %d (%s) ended without a <conveyor> status block (final message: %d chars)", run.ID, run.Runner, len(final)))
+	}
 
 	body := final
 	if body == "" && hasBlock {

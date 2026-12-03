@@ -533,3 +533,18 @@ func TestStopAgyReadsLogWhenMessageEmpty(t *testing.T) {
 		t.Errorf("run = %s/%q/%q, want finished/done/agy ok", got.Status, deref(got.BlockStatus), deref(got.Summary))
 	}
 }
+
+func TestStopWithoutBlockRecordsEvent(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	e.run(t, "auto", "running", "S1", "do it")
+	if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "no block here"}); err != nil {
+		t.Fatal(err)
+	}
+	evs, _ := store.ListEvents(e.db, e.task.ID)
+	for _, ev := range evs {
+		if ev.Kind == "error" && strings.Contains(ev.Detail, "without a <conveyor> status block") {
+			return
+		}
+	}
+	t.Fatalf("no missing-block event: %+v", evs)
+}
