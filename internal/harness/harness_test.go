@@ -98,7 +98,7 @@ func TestDirtyUncommittedNamesPR(t *testing.T) {
 		t.Fatalf("got:\n%s", out)
 	}
 	f.WantPR = false
-	if out := msgs(Check(f)); !strings.Contains(out, "unpushed: r: once the work is committed, push branch feat") || strings.Contains(out, "no-pr") {
+	if out := msgs(Check(f)); strings.Contains(out, "once the work is committed") {
 		t.Fatalf("got:\n%s", out)
 	}
 }

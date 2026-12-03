@@ -3,7 +3,6 @@ package harness
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/JayaSuryaOolio/conveyor/internal/store"
@@ -28,8 +27,6 @@ func Check(f *Facts) []Gap {
 			// retry Stop is never re-checked: name the push and PR now.
 			if f.WantPR && !r.HasPR {
 				add("no-pr", "%s: once the work is committed, push branch %s and open a PR", r.Name, r.Branch)
-			} else {
-				add("unpushed", "%s: once the work is committed, push branch %s", r.Name, r.Branch)
 			}
 		}
 		if r.Ahead > 0 {
@@ -75,10 +72,10 @@ func mdLoaded(md string, f *Facts) bool {
 	return false
 }
 
-// briefSkills mirrors brief.labelLines: skill:<name> labels, plus the epic skill for an epic root.
+// briefSkills mirrors brief.labelLines: skill:<name> labels, plus the epic skill for an epic root (MakeEpic puts the bare epic label on every root).
 func briefSkills(task store.Task) []string {
 	var out []string
-	if slices.Contains(task.Labels, store.LabelEpic) { // only the root: a child's brief line carries its rules
+	if store.IsEpic(task) { // only the root: a child's brief line carries its rules
 		out = append(out, "epic")
 	}
 	for _, l := range task.Labels {

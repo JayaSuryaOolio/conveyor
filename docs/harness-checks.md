@@ -18,8 +18,8 @@ Per task repo with a worktree:
 | Check | How | Only when |
 |---|---|---|
 | Worktree clean | `git status --porcelain=v2` | always |
-| Branch pushed | `HEAD == refs/remotes/origin/<branch>` | commits ahead of `origin/<default>`; a dirty worktree with none ahead gets a "once committed, push (and open a PR)" line, since the retry Stop is not re-checked |
-| PR exists | task repo has a PR URL after the Stop's PR refresh | commits ahead; not prototype/research tasks |
+| Branch pushed | `HEAD == refs/remotes/origin/<branch>` | commits ahead of `origin/<default>` |
+| PR exists | task repo has a PR URL after the Stop's PR refresh | commits ahead; not prototype/research tasks. A dirty worktree with none ahead gets "once committed, push and open a PR" instead, since the retry Stop is not re-checked |
 | Changeset added | `git diff --name-only base...HEAD` has a `.changeset/*.md` | repo has `.changeset/config.json` and the branch changes code files |
 | Repo CLAUDE.md loaded | `InstructionsLoaded` hook event (recorded as an `instructions_loaded` event) since the run started, or a `Read` of it in the transcript | repo that was changed |
 
