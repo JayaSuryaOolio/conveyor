@@ -25,22 +25,40 @@ type Block struct {
 }
 
 var (
-	blockRe = regexp.MustCompile(`(?is)<conveyor>(.*?)</conveyor>`)
-	keyRe   = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z_-]*)\s*:\s*(.*)$`)
-	critRe  = regexp.MustCompile(`^\s*[-*]\s*\[([ xX])\]\s*(.*)$`)
+	tagRe  = regexp.MustCompile(`(?i)</?conveyor>`)
+	keyRe  = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z_-]*)\s*:\s*(.*)$`)
+	critRe = regexp.MustCompile(`^\s*[-*]\s*\[([ xX])\]\s*(.*)$`)
 )
 
 // Parse returns the last valid block and the message with that block removed (trimmed).
 // ok=false when there is no valid block (missing, or bad status); rest is then msg unchanged.
+//
+// A "<conveyor>" can also appear as a plain mention, in prose before the block or inside its summary.
+// So each </conveyor> is paired with the NEAREST preceding <conveyor> whose body is a valid block;
+// opens that fail are skipped and stay in rest. A stray close with no valid open is ignored.
 func Parse(msg string) (b Block, rest string, ok bool) {
-	locs := blockRe.FindAllStringSubmatchIndex(msg, -1)
-	for i := len(locs) - 1; i >= 0; i-- {
-		l := locs[i]
-		if blk, valid := parseBody(msg[l[2]:l[3]]); valid {
-			return blk, strings.TrimSpace(msg[:l[0]] + msg[l[1]:]), true
+	var opens [][]int // open tags seen since the last close that produced a block
+	var found struct {
+		blk        Block
+		start, end int
+	}
+	for _, t := range tagRe.FindAllStringIndex(msg, -1) {
+		if msg[t[0]+1] != '/' {
+			opens = append(opens, t)
+			continue
+		}
+		for i := len(opens) - 1; i >= 0; i-- {
+			if blk, valid := parseBody(msg[opens[i][1]:t[0]]); valid {
+				found.blk, found.start, found.end, ok = blk, opens[i][0], t[1], true
+				opens = nil
+				break
+			}
 		}
 	}
-	return Block{}, msg, false
+	if !ok {
+		return Block{}, msg, false
+	}
+	return found.blk, strings.TrimSpace(msg[:found.start] + msg[found.end:]), true
 }
 
 // emptyLearning reports whether v is a placeholder ("none", "n/a", "-") rather than a real learning.
