@@ -19,7 +19,7 @@ Per task repo with a worktree:
 |---|---|---|
 | Worktree clean | `git status --porcelain=v2` | always |
 | Branch pushed | `HEAD == refs/remotes/origin/<branch>` | commits ahead of `origin/<default>` |
-| PR exists | task repo has a PR URL after the Stop's PR refresh | commits ahead; not prototype/research tasks |
+| PR exists | task repo has a PR URL after the Stop's PR refresh | commits ahead; not prototype/research tasks. A dirty worktree with none ahead gets "once committed, push and open a PR" instead, since the retry Stop is not re-checked |
 | Changeset added | `git diff --name-only base...HEAD` has a `.changeset/*.md` | repo has `.changeset/config.json` and the branch changes code files |
 | Repo CLAUDE.md loaded | `InstructionsLoaded` hook event (recorded as an `instructions_loaded` event) since the run started, or a `Read` of it in the transcript | repo that was changed |
 
@@ -27,7 +27,7 @@ Per run (transcript):
 
 | Check | How |
 |---|---|
-| Skills from the brief loaded | a `Skill` tool call per `skill:<name>` label, plus `epic` for epic tasks (`plugin:<name>` counts) |
+| Skills from the brief loaded | a `Skill` tool call per `skill:<name>` label, plus `epic` for the epic root only (a child's brief line carries its rules) (`plugin:<name>` counts) |
 | Tests ran after the last code edit | no `Edit`/`Write` of a code file after the last Bash command containing test/build/vet/lint/tsc/check/make |
 
 Every harness change adds an attempt row (with a prediction) to `docs/harness-ledger.md`; conveyor-doctor fills in the observed result.

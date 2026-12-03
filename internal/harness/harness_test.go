@@ -89,6 +89,31 @@ func TestChecksGitFacts(t *testing.T) {
 	}
 }
 
+func TestDirtyUncommittedNamesPR(t *testing.T) {
+	wt := clone(t, "feat")
+	write(t, wt, "dirty")
+	f := facts(wt)
+	f.Refresh()
+	if out := msgs(Check(f)); !strings.Contains(out, "no-pr: r: once the work is committed, push branch feat and open a PR") {
+		t.Fatalf("got:\n%s", out)
+	}
+	f.WantPR = false
+	if out := msgs(Check(f)); strings.Contains(out, "once the work is committed") {
+		t.Fatalf("got:\n%s", out)
+	}
+}
+
+func TestEpicSkillOnlyForRoot(t *testing.T) {
+	child := store.Task{Labels: []string{"epic:x"}}
+	root := store.Task{Labels: []string{"epic", "epic:x"}}
+	if got := briefSkills(child); len(got) != 0 {
+		t.Fatalf("child: %v", got)
+	}
+	if got := briefSkills(root); len(got) != 1 || got[0] != "epic" {
+		t.Fatalf("root: %v", got)
+	}
+}
+
 func TestChangesetGap(t *testing.T) {
 	wt := clone(t, "feat")
 	git(t, wt, "checkout", "-q", "main")
