@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JayaSuryaOolio/conveyor/internal/agy"
 	"github.com/JayaSuryaOolio/conveyor/internal/brief"
 	"github.com/JayaSuryaOolio/conveyor/internal/core"
 	"github.com/JayaSuryaOolio/conveyor/internal/gh"
@@ -119,6 +120,12 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 	}
 	if event == "UserPromptSubmit" {
 		return "", onPrompt(db, task, run)
+	}
+	// agy's Stop payload carries no last_assistant_message; its reply is in the log.
+	if p.LastAssistantMessage == "" && run.Runner == "agy" {
+		if b, rerr := os.ReadFile(agy.BgLogPath(home, task.Key)); rerr == nil {
+			p.LastAssistantMessage = agy.LastTurnOutput(string(b))
+		}
 	}
 	// Before onStop: its status change fires the chat DM, which reads pr_url for the Open PR button.
 	prErr := refreshPR(db, task.ID)
@@ -287,6 +294,9 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 	}
 	if run.Kind != "auto" {
 		return settleInteractive(db, task)
+	}
+	if !hasBlock { // the task goes to needs_you; the event says why (agy may not have flushed its log yet)
+		store.RecordEvent(db, task.ID, "error", fmt.Sprintf("run %d (%s) ended without a <conveyor> status block (final message: %d chars)", run.ID, run.Runner, len(final)))
 	}
 
 	body := final

@@ -506,3 +506,45 @@ func TestPreToolUseDeniesMergeForEpicMembers(t *testing.T) {
 		}
 	}
 }
+
+// agy's Stop hook sends no session id and no last_assistant_message (CV-251A run 1941); the reply is in the agy log.
+func TestStopAgyReadsLogWhenMessageEmpty(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	bg := "12345"
+	r, err := store.CreateRun(e.db, store.Run{TaskID: e.task.ID, Kind: "auto", Mode: "fresh", Status: "launching", BgID: &bg, Runner: "agy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.home, "agy-logs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := "Done.\n\n<conveyor>\nstatus: done\nsummary: agy ok\nstate: pass\nnext: none\n</conveyor>\n"
+	if err := os.WriteFile(filepath.Join(e.home, "agy-logs", e.task.Key+".log"), []byte(log), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.fire(t, "Stop", map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetRun(e.db, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "finished" || deref(got.BlockStatus) != "done" || deref(got.Summary) != "agy ok" {
+		t.Errorf("run = %s/%q/%q, want finished/done/agy ok", got.Status, deref(got.BlockStatus), deref(got.Summary))
+	}
+}
+
+func TestStopWithoutBlockRecordsEvent(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	e.run(t, "auto", "running", "S1", "do it")
+	if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "no block here"}); err != nil {
+		t.Fatal(err)
+	}
+	evs, _ := store.ListEvents(e.db, e.task.ID)
+	for _, ev := range evs {
+		if ev.Kind == "error" && strings.Contains(ev.Detail, "without a <conveyor> status block") {
+			return
+		}
+	}
+	t.Fatalf("no missing-block event: %+v", evs)
+}
