@@ -455,6 +455,21 @@ function ScrollBox({children, floating}: {children: React.ReactNode; floating?: 
         return () => ro.disconnect()
     }, [])
     const go = (top: number) => el.current?.scrollTo({top, behavior: 'smooth'})
+    // Cmd+Up/Down jump to top/bottom unless a field is focused or another handler claimed the key.
+    // refactor: fold into one hotkey registry with App.tsx's onKey.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.defaultPrevented) return
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+            if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return
+            const dlg = document.querySelector('[role=dialog]') // a modal (e.g. TaskPreview) owns the key; the page under it stays put
+            if (dlg && !dlg.contains(el.current)) return
+            e.preventDefault()
+            go(e.key === 'ArrowUp' ? 0 : el.current!.scrollHeight)
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [])
     return (
         <Box pos="relative" style={{flex: 1, minHeight: 0}}>
             <Box ref={el} onScroll={update} h="100%" pr="xs" style={{overflowY: 'auto'}}>{children}</Box>
