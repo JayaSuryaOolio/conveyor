@@ -178,7 +178,6 @@ conveyor plugin install     # status | install | uninstall [claude|agy]; `convey
 For Claude Code it writes `~/.claude/skills/conveyor/`, a skills-dir plugin Claude Code loads as `conveyor@skills-dir` (no marketplace step): `UserPromptSubmit`, `Stop` and `Notification` hooks plus the `conveyor`, `epic`, `conveyor-drift` and `write-migration` skills (the ones embedded in `skills/skills.go`; `scripts/install.sh` runs `conveyor plugin install claude` and copies only the other `skills/` to `~/.claude/skills`). The PR prefix hook is not in it, so it never affects your other Claude sessions. Hooks ignore any session whose directory is not under `~/.conveyor/workspaces/<KEY>`. Claude Code doesn't dedupe a plugin hook against the same `--settings` hook, so Conveyor's `--settings` set `CONVEYOR_HOOKS` and the plugin's copy exits early there. Installing or uninstalling also removes the older install (hooks in `~/.claude/settings.json`, `~/.claude/skills/epic/`); while it is still there, or a file is missing or stale, the status is `outdated`.
 
 For Antigravity (`agy`), it writes `~/.gemini/config/plugins/conveyor/`, containing `plugin.json`, `hooks.json` (`PreToolUse`, `Stop`), `skills/` (`conveyor`, `epic`, `conveyor-drift`, `write-migration`) and `agents/` (`epic-builder` from `examples/agent-plugin/agents/`). The Connectors page shows the status per tool with install, update, and uninstall buttons.
->>>>>>> 3305622 (docs: fix drift in guide and conveyor skill (Focus popup, g-shortcuts, Connectors, write-migration skill, detect) (CV-251B))
 
 ## Learnings
 
