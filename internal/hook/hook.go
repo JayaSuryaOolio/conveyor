@@ -204,8 +204,9 @@ func auditStart(taskID int64, r store.Run) {
 // holdReply keeps the reply of a Stop the completion check blocked on the still-running run, so the
 // run's final Stop posts it ahead of the fix-up message; often that blocked reply is the actual answer.
 func holdReply(db *sql.DB, run store.Run, msg string) error {
-	_, text, _ := statusblock.Parse(msg)
-	if text = strings.TrimSpace(text); text == "" {
+	b, text, _ := statusblock.Parse(msg)
+	// The block's repeatable lines ride along as a <held> tail; ProcessStop merges them into the final block.
+	if text = strings.TrimSpace(text + "\n\n" + b.Held()); text == "" {
 		return nil
 	}
 	if run.FinalMessage != nil && *run.FinalMessage != "" {
@@ -252,7 +253,11 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 	}
 	// Still running with a final message: replies of Stops the completion check blocked (holdReply).
 	if held := deref(run.FinalMessage); run.Status == "running" && held != "" {
-		final = strings.TrimSpace(held + "\n\n" + final)
+		prior, text := statusblock.ExtractHeld(held)
+		final = strings.TrimSpace(text + "\n\n" + final)
+		prior.Merge(block) // held lines first, then the final block's
+		block.Learnings, block.Decisions, block.Findings = prior.Learnings, prior.Decisions, prior.Findings
+		block.Disputes, block.Undisputes, block.Spawn = prior.Disputes, prior.Undisputes, prior.Spawn
 	}
 	if transcriptPath != "" {
 		if u, err := transcript.Sum(transcriptPath, run.Prompt); err == nil {
