@@ -240,7 +240,7 @@ ALTER TABLE automations ADD COLUMN flow_id INTEGER REFERENCES epic_flows(id) ON 
 - **Skill files**: `skills/epic/SKILL.md` (loop, gate, checklist, no-merge rule, commands), `skills/epic/planners/*.md`, one per playbook (`wayfinder` holds the §2.1 table as commands). They are embedded with `go:embed` and written by `Plugin("claude", "install")` into the plugin next to the hooks. `status` reports the skill too.
 - **Brief** (`internal/brief`):
   - a `Labels:` line,
-  - for epic members: `Epic <name> (root <ROOTKEY>), stage <s>, flow <n>.` then, for the root, `Load the epic skill and run conveyor epic status <ROOTKEY> first.`; for a child, `Load the epic skill, do your step by the Kind rule, and skip conveyor epic status and epic check unless the task asks...`,
+  - for epic members: `Epic <name> (root <ROOTKEY>), stage <s>, flow <n>.` then, for the root, `Load the epic skill and run conveyor epic status <ROOTKEY> first.`; for a child, `Do your step by the Kind rule (the epic skill is optional for a child), and skip conveyor epic status and epic check unless the task asks...`,
   - for `epic_kind:*`: the one-line rule for that kind (§2.1),
   - for `skill:*` labels: `Load these skills before starting: a, b.`,
   - update the golden test.

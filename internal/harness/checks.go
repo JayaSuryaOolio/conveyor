@@ -3,6 +3,7 @@ package harness
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/JayaSuryaOolio/conveyor/internal/store"
@@ -21,6 +22,15 @@ func Check(f *Facts) []Gap {
 		}
 		if r.Dirty {
 			add("dirty", "%s: the worktree has uncommitted changes; commit or discard them", r.Name)
+		}
+		if r.Dirty && r.Ahead == 0 {
+			// Not committed yet, so the checks below cannot see the commit the dirty gap asks for, and the
+			// retry Stop is never re-checked: name the push and PR now.
+			if f.WantPR && !r.HasPR {
+				add("no-pr", "%s: once the work is committed, push branch %s and open a PR", r.Name, r.Branch)
+			} else {
+				add("unpushed", "%s: once the work is committed, push branch %s", r.Name, r.Branch)
+			}
 		}
 		if r.Ahead > 0 {
 			if r.Unpushed {
@@ -65,10 +75,10 @@ func mdLoaded(md string, f *Facts) bool {
 	return false
 }
 
-// briefSkills mirrors brief.labelLines: skill:<name> labels, plus the epic skill for an epic task.
+// briefSkills mirrors brief.labelLines: skill:<name> labels, plus the epic skill for an epic root.
 func briefSkills(task store.Task) []string {
 	var out []string
-	if store.EpicName(task) != "" {
+	if slices.Contains(task.Labels, store.LabelEpic) { // only the root: a child's brief line carries its rules
 		out = append(out, "epic")
 	}
 	for _, l := range task.Labels {
