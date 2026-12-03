@@ -236,6 +236,8 @@ conveyor app add Zed --command 'zed {cwd}'
 conveyor app open Zed CV-12 [--repo r]
 ```
 
+**Re-entry guard.** Every action runs with `CONVEYOR_ACTIONS` listing the `app/id` chain being run; `conveyor connector run` exits 1 if its action is already in that list, so an action that runs itself (directly or through others) fails instead of looping.
+
 **Quick actions.** A connector with the Quick action switch on (`--output`) is not an opener: it runs to completion in the task's primary worktree, and its output shows as a toast (or is printed by `conveyor app open`). It appears as a button in the task sidebar. There are no special variables beyond `{cwd}` and `{key}`; scripts get anything else from the CLI, for example `conveyor task sessions KEY [--json]`, which lists the task's Claude session ids (Conveyor runs plus sessions you started in its worktrees). A task's Claude cost through [ccusage](https://github.com/ryoppippi/ccusage) (needs `npx` and `jq`, takes a few seconds):
 
 ```

@@ -917,3 +917,26 @@ func TestAgentCommentOnOtherTaskIsMessage(t *testing.T) {
 		t.Errorf("CV-1 got %s/%s, want agent", a, s)
 	}
 }
+
+// An action whose run calls `connector run` on itself must fail fast, not recurse forever.
+func TestConnectorRunRefusesReentry(t *testing.T) {
+	home := t.TempDir()
+	m := filepath.Join(t.TempDir(), "m.json")
+	run := bin + " --home " + home + " connector run loop a"
+	b, _ := json.Marshal(map[string]any{"version": 4, "name": "loop", "actions": []map[string]any{
+		{"id": "a", "label": "A", "places": []string{"global_nav"}, "run": run}}})
+	os.WriteFile(m, b, 0o644)
+	cv(t, home, "connector", "install", m)
+	cmd := exec.Command(bin, "--home", home, "connector", "run", "loop", "a")
+	done := make(chan []byte)
+	go func() { out, _ := cmd.CombinedOutput(); done <- out }()
+	select {
+	case out := <-done:
+		if cmd.ProcessState.Success() || !strings.Contains(string(out), "already running") {
+			t.Fatalf("want refusal, got %v: %s", cmd.ProcessState, out)
+		}
+	case <-time.After(20 * time.Second):
+		cmd.Process.Kill()
+		t.Fatal("connector run hung")
+	}
+}
