@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JayaSuryaOolio/conveyor/internal/agy"
 	"github.com/JayaSuryaOolio/conveyor/internal/brief"
 	"github.com/JayaSuryaOolio/conveyor/internal/core"
 	"github.com/JayaSuryaOolio/conveyor/internal/gh"
@@ -119,6 +120,12 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 	}
 	if event == "UserPromptSubmit" {
 		return "", onPrompt(db, task, run)
+	}
+	// agy's Stop payload carries no last_assistant_message (seen on CV-251A run 1941); its reply is in the log.
+	if p.LastAssistantMessage == "" && run.Runner == "agy" {
+		if b, err := os.ReadFile(agy.BgLogPath(home, task.Key)); err == nil {
+			p.LastAssistantMessage = agy.LastTurnOutput(string(b))
+		}
 	}
 	// Before onStop: its status change fires the chat DM, which reads pr_url for the Open PR button.
 	prErr := refreshPR(db, task.ID)
