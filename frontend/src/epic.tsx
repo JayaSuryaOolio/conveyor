@@ -1,3 +1,5 @@
+import {useNavigate} from 'react-router'
+import {toPath} from './router'
 import {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react'
 import {ActionIcon, Alert, Anchor, Badge, Box, Indicator, Menu, Paper, ScrollArea, SegmentedControl, SimpleGrid, Table, Textarea, TextInput, Tooltip} from '@mantine/core'
 import {Button, Clickable, ClickableCard, Group, Modal, Stack, Text} from './ui'
@@ -305,7 +307,14 @@ function PRTable({g}: {g: core.Graph}) {
 export function EpicView({k, task = '', nav}: {k: string; task?: string; nav: Nav}) {
     const {data: g, error} = useData(() => EpicGraph(k), [k])
     const [adding, setAdding] = useState('')
-    const setTask = (t: string) => nav({name: 'epic', key: k, task: t || undefined})
+    const navigate = useNavigate()
+    // Opening pushes an entry flagged `modal`; closing pops that entry, so Back never lands on the modal again.
+    // A deep link/refresh has no flag (nothing to pop to): replace instead. refactor: a shared useModalRoute hook if more views route modals.
+    const setTask = (t: string) => {
+        if (t) navigate(toPath({name: 'epic', key: k, task: t}), {state: {modal: true}, replace: !!task}) // switching tasks inside the modal replaces: one pop closes it
+        else if (window.history.state?.usr?.modal) navigate(-1)
+        else navigate(toPath({name: 'epic', key: k}), {replace: true})
+    }
     const [title, setTitle] = useState('')
     const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
     const dragged = useRef(new Map<string, {x: number; y: number}>()) // a dragged card keeps its spot across live reloads
