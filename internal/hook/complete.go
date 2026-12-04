@@ -21,6 +21,9 @@ func completionGaps(db *sql.DB, task store.Task, run store.Run, p payload, prSyn
 	if run.Kind != "auto" || !ok || block.Status != "done" || p.StopHookActive {
 		return nil, nil
 	}
+	if approachRun(db, task, run) { // nothing is owed before the human acks; never push for a commit or PR (CV-262)
+		return nil, nil
+	}
 	task, err := store.GetTask(db, task.ID) // refreshPR may have just set pr_url
 	if err != nil {
 		return nil, err

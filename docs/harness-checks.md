@@ -11,7 +11,8 @@ hook checks the facts below. If any fail, it prints `{"decision":"block","reason
 Code keeps the session going with the list as its next prompt, and the run stays `running`. Claude
 Code sets `stop_hook_active` on the retry's Stop; that one is never checked again (no loops). Each
 block records a `completion_check` event. A check that cannot run (PR refresh failed, git error, no
-transcript) is skipped, never failed.
+transcript) is skipped, never failed. A first-run Approach run (`approachRun`) is not checked at
+all: nothing is owed before the human acks, so the hook never asks it to commit, push or open a PR.
 
 Per task repo with a worktree:
 

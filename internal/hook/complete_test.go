@@ -219,3 +219,23 @@ func TestCompletionGapsChangeset(t *testing.T) {
 		t.Fatalf("gaps %q", gaps)
 	}
 }
+
+// An Approach run that edited code and reported done is not told to commit, push and open a PR:
+// nothing is owed before the human acks, and approach_hold parks it in needs_you (CV-262).
+func TestApproachRunSkipsCompletionCheck(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	e.task.Description = "do it"
+	if err := store.UpdateTask(e.db, e.task); err != nil {
+		t.Fatal(err)
+	}
+	wt, _ := e.worktree(t)
+	os.WriteFile(filepath.Join(wt, "x.go"), []byte("package x\n"), 0o644)
+	e.run(t, "auto", "running", "S1", "p")
+	out, err := e.fireOut(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "Built it.\n" + doneMsg})
+	if err != nil || out != "" {
+		t.Fatalf("approach run blocked: %q %v", out, err)
+	}
+	if got := e.status(t).Status; got != store.StatusNeedsYou {
+		t.Fatalf("status %s, want needs_you", got)
+	}
+}

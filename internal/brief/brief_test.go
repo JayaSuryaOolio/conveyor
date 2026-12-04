@@ -309,7 +309,13 @@ func TestApproachRule(t *testing.T) {
 		t.Error("a stated approach skips the step")
 	}
 	tk := mk("later run")
-	store.CreateRun(db, store.Run{TaskID: tk.ID})
+	run, _ := store.CreateRun(db, store.Run{TaskID: tk.ID, Status: "running"})
+	if !has(tk) {
+		t.Error("a re-render during the first run (the task page) keeps the Approach rule")
+	}
+	ended := "2026-01-01T00:00:00Z"
+	run.Status, run.EndedAt = "finished", &ended
+	store.UpdateRun(db, run)
 	if has(tk) {
 		t.Error("only the first run posts an Approach")
 	}
