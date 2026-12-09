@@ -299,6 +299,8 @@ func TestApproachRule(t *testing.T) {
 		t.Error("the Approach leads with an interactive HTML diagram (SVG fallback) embedded in the reply (AC6)")
 	} else if !strings.Contains(got, "click") || !strings.Contains(got, "no external") {
 		t.Error("the HTML rule asks for click-to-highlight and no external loads")
+	} else if !strings.Contains(got, "`flow-player` skill") {
+		t.Error("the rule names the flow-player skill for a flow with an order in time (CV-274)")
 	} else if strings.Contains(got, "with Bash") {
 		t.Error("agents can Write in the workspace dir now; no Bash workaround")
 	}
