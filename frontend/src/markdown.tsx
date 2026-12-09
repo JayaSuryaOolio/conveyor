@@ -107,12 +107,14 @@ export function MarkdownEditor({value, onChange, onSubmit, submitLabel = 'Send',
         const at = t ? t.selectionStart : cur.current.length
         onChange(cur.current.slice(0, at) + tok + cur.current.slice(at))
         const done = (s: string) => onChange(cur.current.replace(tok, s))
-        toBase64(f).then(b => SaveAttachment(attachKey, f.name || 'image.' + f.type.split('/')[1], b))
+        toBase64(f).then(b => SaveAttachment(attachKey, f.name || 'image.' + f.type.split('/')[1].split('+')[0], b))
             .then(p => done(`![image](${p})`), e => { done(''); ShowError(String(e)) })
             .finally(() => setPending(n => n - 1))
     })
     const onPaste = (e: React.ClipboardEvent) => {
-        const files = [...e.clipboardData.items].filter(i => i.type.startsWith('image/')).flatMap(i => i.getAsFile() ?? [])
+        // Finder-copied files may appear only in .files (no usable item), so fall back to it.
+        let files = [...e.clipboardData.items].filter(i => i.type.startsWith('image/')).flatMap(i => i.getAsFile() ?? [])
+        if (!files.length) files = [...e.clipboardData.files]
         if (files.length) { e.preventDefault(); upload(files) }
     }
     const onDrop = (e: React.DragEvent) => {

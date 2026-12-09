@@ -14,7 +14,7 @@ import (
 
 const maxAttachment = 10 << 20
 
-var imageExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
+var imageExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".svg": true}
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // SaveAttachment stores a base64 image under <home>/workspaces/<key>/attachments
@@ -23,7 +23,7 @@ func SaveAttachment(home, key, name, dataB64 string) (string, error) {
 	base := unsafeName.ReplaceAllString(filepath.Base(name), "_")
 	ext := strings.ToLower(filepath.Ext(base))
 	if !imageExt[ext] {
-		return "", fmt.Errorf("unsupported image type %q (png, jpg, gif, webp)", ext)
+		return "", fmt.Errorf("unsupported image type %q (png, jpg, gif, webp, svg)", ext)
 	}
 	if len(dataB64) > maxAttachment*4/3+4 {
 		return "", errors.New("image too large (max 10 MB)")
@@ -47,8 +47,7 @@ func SaveAttachment(home, key, name, dataB64 string) (string, error) {
 }
 
 // AttachmentHandler serves GET /attachments/<abs path> for image files under
-// the conveyor home, so the webview can show them. SVG (the agent-drawn
-// approach.svg, scripts blocked) and any .html under the home (the interactive approach.html: inline scripts only, no network) are served too, never uploaded.
+// the conveyor home, so the webview can show them. SVG (pasted or agent-drawn, scripts blocked) and any .html under the home (the interactive approach.html: inline scripts only, no network) are served too, never uploaded.
 func AttachmentHandler(home string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rest, ok := strings.CutPrefix(r.URL.Path, "/attachments/")
