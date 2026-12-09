@@ -23,8 +23,11 @@ func TestSaveAttachment(t *testing.T) {
 	if p, err = SaveAttachment(home, "", "a.webp", b); err != nil || filepath.Dir(p) != filepath.Join(home, "attachments") {
 		t.Fatalf("no key: %q %v", p, err)
 	}
-	if _, err = SaveAttachment(home, "K-1", "a.svg", b); err == nil {
-		t.Fatal("svg accepted")
+	if _, err = SaveAttachment(home, "K-1", "image.svg", b); err != nil {
+		t.Fatalf("svg rejected: %v", err)
+	}
+	if _, err = SaveAttachment(home, "K-1", "image.svg+xml", b); err == nil {
+		t.Fatal("bad ext accepted")
 	}
 	if _, err = SaveAttachment(home, "K-1", "a.png", base64.StdEncoding.EncodeToString(make([]byte, maxAttachment+1))); err == nil {
 		t.Fatal("oversize accepted")
