@@ -98,7 +98,7 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A page on another site can reach a loopback port through the browser. Refuse a Host that is not loopback
 		// (DNS rebinding) and an Origin that is not this server (cross-site POST).
-		if !loopback(r.Host) {
+		if !Loopback(r.Host) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
@@ -122,8 +122,8 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
-// loopback reports whether hostport names this machine's loopback interface.
-func loopback(hostport string) bool {
+// Loopback reports whether hostport names this machine's loopback interface; `conveyor serve` listens on no other.
+func Loopback(hostport string) bool {
 	h, _, err := net.SplitHostPort(hostport)
 	if err != nil {
 		h = hostport
@@ -131,9 +131,6 @@ func loopback(hostport string) bool {
 	ip := net.ParseIP(h)
 	return h == "localhost" || ip != nil && ip.IsLoopback()
 }
-
-// Loopback is loopback for the listen address; `conveyor serve` refuses any other.
-func Loopback(addr string) bool { return loopback(addr) }
 
 func (s *Server) authed(r *http.Request) bool {
 	t := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -163,14 +160,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusBadRequest, map[string]string{"error": "bad request"})
 		return
 	}
-	if in.Version != "" && in.Version != s.Version {
-		reply(w, http.StatusConflict, map[string]string{"error": "version mismatch: the server runs " + s.Version})
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !checkOTP(s.Home, in.OTP, time.Now()) {
 		reply(w, http.StatusUnauthorized, map[string]string{"error": "wrong or expired code; run `conveyor otp` on the server for a new one"})
+		return
+	}
+	if in.Version != "" && in.Version != s.Version { // after the code: the version is not for strangers
+		reply(w, http.StatusConflict, map[string]string{"error": "version mismatch: the server runs " + s.Version})
 		return
 	}
 	if len(s.streams) > 0 && !in.Takeover {
@@ -268,10 +265,19 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	fmt.Fprint(w, ": connected\n\n")
 	rc.Flush()
+	// A client that vanished without closing (laptop asleep, tunnel half-open) is only noticed on a write,
+	// and until then it keeps the session "busy"; the ping is that write.
+	ping := time.NewTicker(25 * time.Second)
+	defer ping.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-ping.C:
+			fmt.Fprint(w, ": ping\n\n")
+			if rc.Flush() != nil {
+				return
+			}
 		case b, ok := <-ch:
 			if !ok {
 				return

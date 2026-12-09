@@ -8,6 +8,8 @@ if (!w.go) {
     let opened = false
     // EventSource reconnects by itself; whatever changed while it was away is picked up by a refetch.
     es.onopen = () => { if (opened) fire('db:changed'); opened = true }
+    // A refused reconnect (serve restarted, so the session is gone) closes the stream for good: back to the login page.
+    es.onerror = () => { if (es.readyState === EventSource.CLOSED) location.reload() }
     es.onmessage = m => {
         const {name, data} = JSON.parse(m.data)
         if (name === 'session:taken') {
@@ -26,6 +28,7 @@ if (!w.go) {
     const rpc = (method: string) => async (...args: any[]) => {
         const r = await fetch('/rpc/' + method, {method: 'POST', body: JSON.stringify(args)})
         if (r.status === 401) { location.reload(); return new Promise(() => {}) } // session gone: login page
+        if (!r.ok) throw await r.text()
         const j = await r.json()
         if (j.error !== undefined) throw j.error // Wails rejects with the error string too
         return j.result
