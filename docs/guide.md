@@ -296,6 +296,33 @@ The app writes its current view to `<home>/ui-state.json` on each navigation.
 
 **Check PR** is not built in: install the bundled `examples/pr-check.json` (Apps > Detected, or `conveyor app install examples/pr-check.json`). Its `check` action runs `conveyor epic review-check KEY` and shows the result, so `conveyor app run "PR check" check @` and `actions` pick it up. It runs even when the task has no PR; the output then says so.
 
+## Remote backend
+
+Conveyor can run headless on a machine that stays on (an EC2 instance, a home server) while your laptop is closed. `conveyor serve` is the desktop app without a window: the same DB, dispatcher (so Slack, Jira polling, automations and PR sync keep running), worktrees, `claude` sessions and embedded terminals, shown over HTTP instead of in a Wails window. The device you look at it from holds no state.
+
+**On the server** (needs `git`, `gh` and `claude` installed and logged in, as on a laptop):
+
+```
+conveyor plugin install claude            # hooks and skills
+conveyor serve [--addr 127.0.0.1:7340]    # foreground; put it under systemd, tmux or nohup
+```
+
+The binary carries the UI. Build it where the frontend is built, after `scripts/install.sh` or `npm run build` in `frontend/` (for a Linux server from a Mac: `GOOS=linux GOARCH=amd64 go build -o conveyor ./cmd/conveyor`, then copy it over). `serve` warns at start when it was built without the UI.
+
+**From your device:**
+
+```
+ssh -L 7340:127.0.0.1:7340 you@server     # the tunnel is the transport
+ssh you@server conveyor otp               # prints a one-time code
+```
+
+Open `http://localhost:7340` and enter the code. The browser tab is the client for now; "Connect to remote" in the desktop app is a follow-up.
+
+- **Security.** The port can run commands as you (agents run with `bypassPermissions`), so `serve` binds loopback only and refuses any other address; there is no TLS or password of Conveyor's own. SSH is the credential: only someone with a shell on the server can mint a code. A code is 8 digits, lasts 60 seconds, works once and is dropped after 5 wrong guesses. Requests with a non-loopback `Host` or a foreign `Origin` are refused.
+- **One session.** Logging in while another client is connected asks "take over?"; on yes the old client is told and logged out. Restarting `serve` ends the session (running tasks are not affected); log in again with a new code.
+- **What runs where.** Everything acts on the server: "Open in Terminal" and "open in editor" actions, connector actions and graft run there (and fail on a machine without a desktop); the embedded terminals work. Export/import state and export manifest have no file dialog; use `conveyor state export|import` and `conveyor app export` over ssh. `conveyor ui go` on the server moves the connected client.
+- **Not both at once on one home.** The desktop app and `serve` can share a home (one holds the dispatcher lock), but embedded terminals belong to the process that started them.
+
 ## Settings
 
 Settings are in the app (Settings page) or `conveyor config list|get|set`. Secret settings (keys containing `token`, `secret` or `password`, or ending `_key`) are masked in `config list` (first 4 characters + `****`) and `config get` refuses them; add `--reveal` to print them.
@@ -355,6 +382,8 @@ conveyor import jira --jql "..." --repo a      # needs acli: install it from the
 conveyor jira source EPIC [--key PROJ-1 --repo R --interval SEC --status-map JSON | --clear]   # attach/show/detach a Jira epic as the epic's source
 conveyor jira sync EPIC                  # pull now; the dispatcher (app or `conveyor daemon`) also polls every source per its interval (default 300s)
 conveyor daemon                                # run the dispatcher in the foreground
+conveyor serve [--addr 127.0.0.1:7340]         # headless app: dispatcher plus the UI over HTTP, loopback only (see "Remote backend")
+conveyor otp                                   # one-time login code for serve
 ```
 
 ## Files on disk
@@ -367,6 +396,7 @@ conveyor.db                 tasks, runs, comments, events, learnings, automation
 conveyor.log                app log (rotated at 5 MB to conveyor.log.1)
 claude-settings.json        hooks and options passed to launched sessions, rewritten at each launch
 dispatcher.lock             held by whichever process is dispatching
+serve-otp.json              hash of the pending `conveyor otp` login code, removed when used or expired
 logs/dispatcher.log         dispatcher output (app or `conveyor daemon`): launches, reaps, errors
 logs/hook.log               one line per Conveyor-session hook event (not PreToolUse), plus errors
 workspaces/<KEY>/<repo>/    git worktrees
