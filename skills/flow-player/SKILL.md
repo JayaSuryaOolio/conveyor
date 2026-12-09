@@ -1,6 +1,6 @@
 ---
 name: flow-player
-description: Draw a flow as one self-contained HTML page the reader can play or step through - cards in lanes, numbered arrows, a narration line, Play/Step/All controls. Use for a Conveyor Approach whose flow has an order in time, or when asked to explain or visualise a request path, a domain flow, or a current flow against a proposed one.
+description: Draw a flow as one self-contained HTML page the reader can play or step through - cards in lanes, numbered arrows, a narration line, Play/Step/All controls. Use for a Conveyor Approach whose flow has an order in time, or when asked to explain or visualise a request path, a domain flow, or a current flow against a proposed one. Also draws a replay: the same cards over time, with card text and arrow labels that change at each step, such as one task through several review loops.
 ---
 
 # Flow player
@@ -10,6 +10,11 @@ A fixed player that draws a flow from one data object. You fill the data; you do
 The reader gets Play (then Pause, then Replay), Step, Back, All (the whole flow), a numbered dot for each step, and a narration line. Right and Left arrow keys step and Escape shows all, once the frame has focus. A click on a card highlights its neighbours and dims the rest.
 
 Use it when the order of the steps is the point: a request through services, a domain flow, a current flow against a proposed one. For a picture with no order (a module map, a data model), a plain diagram is enough.
+
+The same file draws two kinds of diagram. Name the kind when you offer one:
+
+- **Flow**: a fixed picture that is revealed arrow by arrow. Each arrow is drawn once and stays. Use it for one pass through a path.
+- **Replay**: the same cards over time. At each step a card's text can change and that step's arrows replace the last step's. Use it when the same parts are visited more than once: a task through several review loops, a retry, a state machine in one real run.
 
 ## Steps
 
@@ -37,6 +42,32 @@ const FLOW = {
 - `arrows`: `from` and `to` are card ids. `kind` is `write` for a database write (label it `WRITE ...` or `INSERT ...`), `read` for a database read (`READ ...`), `fail` for a failure, absent for any other call or send. `label` is the verb or action the arrow carries. `step` says when the arrow appears; arrows that happen together share a step.
 - `steps`: one sentence for each step number, in order. It is the narration the reader sees while the step is shown, so say what happens and why, not the arrow label again.
 
+## Replay
+
+For a replay, leave `arrows` out and make each step an object:
+
+```js
+const FLOW = {
+  title: 'CV-12: two review loops before merge',
+  lanes: ['What the agent does', 'What review says'],
+  cards: [
+    {id: 'pr', lane: 0, row: 0, title: 'PR #40', text: 'Not opened yet.'},
+    {id: 'rev', lane: 1, row: 0, title: 'Review bot', text: 'Nothing to review yet.'},
+  ],
+  steps: [
+    {say: 'Round 1 finds three problems.', cards: {rev: {text: 'Round 1: 3 comments.', kind: 'chg'}}, arrows: [{from: 'rev', to: 'pr', kind: 'fail', label: '3 comments'}]},
+    {say: 'Round 2 is clean.', cards: {pr: {text: 'Ready, 2 commits.'}, rev: {text: 'Round 2: approved.', kind: ''}}, arrows: [{from: 'rev', to: 'pr', label: 'approve'}]},
+  ],
+}
+```
+
+- `say`: the sentence for the step.
+- `cards`: for each card id, the fields that change at this step (`text`, `title` or `path`, `kind`, `ask`). A card that has a `path` shows it in place of `title`, so change `path` on such a card. A change stays until a later step changes the field again; `kind: ''` or `ask: ''` clears one. A changed card is ringed during its step.
+- `arrows`: drawn during this step only, so the same two cards can be joined again later with a new label. No `step` field; the arrow takes its step's number.
+- The top-level `cards` are the state before step 1. All shows that state with one plain unlabelled arrow for each direction a step joins two cards.
+- A flow may use an object for one step and sentences for the rest, to change a card part way through.
+- Keep a card's text about the same length in every step, or the cards move as they grow.
+
 ## Make it fit
 
 - At most 3 rows and about 9 cards. The frame is 480px high; more than that scrolls.
@@ -47,4 +78,4 @@ const FLOW = {
 
 ## Check
 
-Open the file in a browser and press Play before you send it. A title that starts with `FLOW error` names an arrow whose card id does not exist or whose `step` has no sentence in `steps`.
+Open the file in a browser and press Play before you send it. A title that starts with `FLOW error` names an arrow or a step's `cards` entry whose card id does not exist, an arrow whose `step` has no sentence in `steps`, or a step object with no `say`. For a replay, also press Back from the last step: each card must read as it did the first time.
