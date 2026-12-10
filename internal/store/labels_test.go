@@ -30,7 +30,7 @@ func TestLabels(t *testing.T) {
 	if got, _ := TaskLabels(db, a.ID); !slices.Equal(got, []string{"bug"}) {
 		t.Fatalf("after remove = %v", got)
 	}
-	if all, _ := ListLabels(db); !slices.Equal(all, []string{"approved", "archived", "bug", "ui"}) {
+	if all, _ := ListLabels(db); !slices.Equal(all, []string{"approved", "archived", "bug", "spec:asd-ste100", "ui"}) {
 		t.Fatalf("all = %v", all)
 	}
 }
@@ -42,6 +42,12 @@ func TestReservedLabels(t *testing.T) {
 		if err := AddLabel(db, a.ID, n); err == nil {
 			t.Errorf("%q accepted", n)
 		}
+	}
+	if err := AddLabel(db, a.ID, "Spec:ASD-STE100"); err == nil {
+		t.Error("wrong-case STE label accepted")
+	}
+	if ls, _ := ListLabels(db); !slices.Contains(ls, LabelSTE) {
+		t.Errorf("%q not seeded for the dropdown: %v", LabelSTE, ls)
 	}
 	if err := AddLabel(db, a.ID, " archived "); err != nil {
 		t.Fatal(err)

@@ -407,7 +407,7 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 	if slices.Contains(task.Labels, "test:browser") {
 		b.WriteString(browserRule)
 	}
-	if slices.Contains(task.Labels, "reply:asd-ste100") {
+	if slices.Contains(task.Labels, store.LabelSTE) {
 		b.WriteString(steRule)
 	}
 	if harness.Stacked(task) {
@@ -439,8 +439,8 @@ const browserRule = "Browser test: test your change in a browser each iteration.
 	"Use the human's credentials only if given; never use the support user login (Microsoft AD), and open an incognito or guest window rather than the human's logged-in profile. " +
 	"Save a flow worth repeating to ~/work/scripts.\n"
 
-// steRule is the reply:asd-ste100 instruction: write for the human in ASD-STE100 Simplified Technical English.
-const steRule = "ASD-STE100: write the Approach, specs, PR title and description, and PR comments in ASD-STE100 Simplified Technical English " +
+// steRule is the spec:asd-ste100 instruction: write for the human in ASD-STE100 Simplified Technical English.
+const steRule = "ASD-STE100: write the Approach, spec files, PR title and description, and PR comments in ASD-STE100 Simplified Technical English " +
 	"(approved words in their one approved meaning, sentences of at most 20 words in procedures and 25 in descriptions, one instruction per sentence, " +
 	"active voice, no -ing forms or phrasal verbs). Code, identifiers and quoted output stay as they are. " +
 	"The review step of every playbook also checks that text against ASD-STE100 and rewrites what fails.\n"

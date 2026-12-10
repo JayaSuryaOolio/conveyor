@@ -66,9 +66,10 @@ const (
 	LabelApproved = "approved" // queues a "spec approved" comment (core.AddLabel)
 	LabelArchived = "archived" // prune-closed keeps the task row
 	LabelStack    = "stack"    // blockers in review stop blocking; runs restack onto their branches (harness.Restack)
+	LabelSTE      = "spec:asd-ste100" // brief adds the ASD-STE100 writing rule (brief.steRule); seeded so the label dropdown lists it
 )
 
-var ReservedLabels = []string{LabelApproved, LabelArchived, LabelStack}
+var ReservedLabels = []string{LabelApproved, LabelArchived, LabelStack, LabelSTE}
 
 // AddLabel creates the label if new (names are case-insensitive, trimmed) and puts it on the task. Adding twice is a no-op.
 // A custom spelling of a reserved label (e.g. "Archived") is rejected.
