@@ -35,7 +35,7 @@ The diagram does not yet show reviving a cancelled task (cancelled -> backlog / 
 - **needs_you**: the agent stopped without a final status block (it asked you something), or its session disappeared.
 - **review**: the agent said it is done. If there is a PR, Conveyor watches it.
 
-Before a `status: done` run can finish, the Stop hook's completion gate checks each changed repo is committed, pushed, has a PR (and a changeset where the repo uses them), that the brief's skills were loaded and that tests ran after the last code edit. Failures go back to the agent as its next prompt, once. Details and the ranked list of further checks: `docs/harness-checks.md`.
+Before a `status: done` run can finish, the Stop hook's completion gate checks each changed repo is committed, pushed, has a PR (and a changeset where the repo uses them), that its `CLAUDE.md` was read, that the brief's skills were loaded and that tests ran after the last code edit. Failures go back to the agent as its next prompt, once. Details and the ranked list of further checks: `docs/harness-checks.md`.
 - **failed**: repeated failures. Comment to retry.
 - **done**: finished, either by you or because every PR merged.
 - **cancelled**: only you can cancel, from any status except done. You can revive a cancelled task by moving it back to backlog or todo.
@@ -233,6 +233,7 @@ Every connector is a manifest connector. `app add --command` (and the New connec
 conveyor app presets
 conveyor app add Cursor                        # preset
 conveyor app add Zed --command 'zed {cwd}'
+conveyor app add --from-app "Visual Studio Code" [--replace]   # manifest connector from an installed .app
 conveyor app open Zed CV-12 [--repo r]
 ```
 
@@ -322,7 +323,7 @@ conveyor task comment KEY <text|-> [--ask|--note] [--as human|agent]   conveyor 
 conveyor task done KEY [--stop]           conveyor task cancel KEY
 conveyor task stop KEY                    conveyor task sessions KEY [--json]
 conveyor task repo KEY add|rm NAME
-conveyor task set KEY [--repo r] [--branch b] [--pr url] [--model m] [--desc d | --desc-file f]
+conveyor task set KEY [--repo r] [--branch b] [--pr url] [--model m] [--runner r] [--desc d | --desc-file f]
 conveyor task link KEY blocks|relates OTHER    conveyor task unlink KEY kind OTHER
 conveyor task message TO <text|-> [--from KEY] [--reply] [--ask|--note]
 conveyor task parent KEY PARENT|--none   conveyor task label KEY add|rm NAME | set <prefix>:<value>
@@ -340,7 +341,7 @@ conveyor task open KEY [--shell|--resume|--fresh] [--repo r] [--print]
 
 conveyor agent list [--repo r]            conveyor agent add <name> --desc d (--prompt p | --prompt-file f) [--model m] [--repo r]
 conveyor agent model <name> <model|""> [--repo r]   ("" inherits default_model)
-conveyor models [--json]                  # model list, tier and alias
+conveyor models [--json] [--runner r]     # model list, tier and alias (default: the default_runner's)
 conveyor learning list|accept|reject|edit|apply
 conveyor automation list|add|enable|disable|run|rm
 conveyor app list|presets|add|install|export|run|enable|disable|rm|open
