@@ -316,7 +316,7 @@ ssh -L 7340:127.0.0.1:7340 you@server     # the tunnel is the transport
 ssh you@server conveyor otp               # prints a one-time code
 ```
 
-Open `http://localhost:7340` and enter the code. The browser tab is the client for now; "Connect to remote" in the desktop app is a follow-up.
+The first command is ssh port forwarding: while it stays open, `localhost:7340` on your machine is carried through ssh to `127.0.0.1:7340` on the server, where `conveyor serve` listens (`-L <local port>:127.0.0.1:<server port>`; add `-N` for a tunnel with no shell, `-i key.pem` for EC2). Open `http://localhost:7340` in a browser on your machine and enter the code. The browser tab is the client for now; "Connect to remote" in the desktop app is a follow-up.
 
 - **Security.** The port can run commands as you (agents run with `bypassPermissions`), so `serve` binds loopback only and refuses any other address; there is no TLS or password of Conveyor's own. SSH is the credential: only someone with a shell on the server can mint a code. A code is 8 digits, lasts 60 seconds, works once and is dropped after 5 wrong guesses. Requests with a non-loopback `Host` or a foreign `Origin` are refused. The browser session is a cookie on `localhost`, which browsers send to every port of `localhost`, so do not open a local server you do not trust in the same browser while logged in.
 - **One session.** Logging in while another client is connected asks "take over?"; on yes the old client is told and logged out. Restarting `serve` ends the session (running tasks are not affected); log in again with a new code.
