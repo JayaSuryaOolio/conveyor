@@ -38,7 +38,7 @@ conveyor app open NAME KEY            # runs the first action; a quick action (-
 conveyor task new "t" --repo r [--desc ..] [--todo] [--parent KEY] (--repo/--agent optional with --parent: default to the parent's) [--model m] [--agent a]
 conveyor task comment KEY "text" [--ask|--note] [--as human|agent]   # author: agent (no requeue) inside a Conveyor session ($CONVEYOR_HOOKS), else human (requeues); from a session on another task's KEY (no --as) it is sent as `task message` from the session's task   conveyor task move KEY <status> [--stop]   # --stop: confirm ending running runs (review|done)
 conveyor task stop KEY                # end the running bg session -> needs_you
-conveyor task set KEY [--branch b] [--pr url] [--model m] [--desc d]   # --desc: any status; after a run, a system comment quotes the old one
+conveyor task set KEY [--repo r] [--branch b] [--pr url] [--model m] [--runner r] [--desc d]   # --desc: any status; after a run, a system comment quotes the old one
 conveyor task link KEY blocks|relates OTHER     conveyor task unlink KEY kind OTHER
 conveyor task message TO <text|-> [--from KEY] [--reply]   # task-to-task comment (source `task:FROM`, FROM defaults to the cwd's workspace); refuses backlog/cancelled. --reply: dispatcher (`TickReplies`) sends the reading run's final message back, or "KEY stopped: <status> – <reason>", once; max 3 --reply per task pair since the last human comment (core/message.go)
 conveyor task parent KEY PARENT|--none
@@ -56,7 +56,7 @@ conveyor state export [FILE] | import FILE [--repo A=name]   # settings/connecto
 conveyor state backup [--keep N]   # whole DB to <home>/backups via VACUUM INTO, keeps newest N (5); state-backup automation runs it every 6h
 conveyor ui go board [--label L] [--repo R] | task KEY | KEY | epic KEY [--task KEY] | learnings|automations|apps|agents|logs|settings|focus   # drive the open app; exit 3 if it is not running (3 s wait). `ui palette [QUERY]` opens Cmd+K prefilled; `ui current [--json]` prints the view. Transport: `ui_intents` rows consumed in the app's data_version poll (`internal/ui/intents.go`), 10 s TTL
 conveyor actions [KEY|@] [--json]   # builtin/app/nav entries with argv, `confirm`, `needs_text` (`core.ControlActions`); no KEY = no-task entries only. Check PR is the `examples/pr-check.json` connector, not a built-in
-conveyor <any command> @             # a positional arg exactly `@` becomes the task open in the app (from <home>/ui-state.json, written by the `SetView` binding); exit 3 when the app is closed or shows no task. Spec: docs/ui-control-spec.md
+conveyor <any command> @             # a positional arg exactly `@` becomes the task open in the app (from <home>/ui-state.json, written by the `SetView` binding); exit 3 when the app is closed or shows no task. Rewrite: `cmd/conveyor/main.go`
 conveyor plugin status|install|uninstall [claude|agy]   # `hooks` is an alias; writes ~/.claude/skills/conveyor/ (hooks + conveyor, epic, conveyor-drift, write-migration, flow-player skills), removes the old ~/.claude/skills/epic
 conveyor epic review-check KEY [--step N]   # one PR review check: new feedback -> one system comment (requeues); none -> next backoff (30m, 2h, 8h, stop). Scheduled as a one-shot automation (run_at) 10m after a new PR head, or now via the task page button
 conveyor review-webhook [--status|--stop]   # opt-in connector (examples/review-webhooks.json, embedded in package examples): loopback listener + `gh webhook forward` per repo with an open PR; a review event schedules that task's check now. Starts detached (re-execs `--serve`), pid `<home>/apps/<app-id>.pid`, log `logs/app/<app-id>.log` (`--app`, default `review-webhooks`)
@@ -75,7 +75,7 @@ Use a throwaway home for experiments: `conveyor --home $(mktemp -d) ...`. Never 
 | App log | `~/.conveyor/conveyor.log` (+ `.1`) |
 | Dispatcher / hook logs | `~/.conveyor/logs/dispatcher.log` (launch/reap/errors, app or daemon), `logs/hook.log` (one line per non-PreToolUse hook event of a Conveyor session, + errors) |
 | Task workspace | `~/.conveyor/workspaces/<KEY>/{<repo>/,BRIEF.md,attachments/}` |
-| Session hooks file | `~/.conveyor/claude-settings.json` (rewritten each launch). An auto run's `status: done` Stop is checked first (`internal/hook/complete.go`: clean worktree, pushed branch, PR, CLAUDE.md loaded, brief skills used); gaps block the Stop once, feed back as the next prompt and leave a `completion_check` event |
+| Session hooks file | `~/.conveyor/claude-settings.json` (rewritten each launch). An auto run's `status: done` Stop is checked first (`internal/hook/complete.go`: clean worktree, pushed branch, PR, changeset, CLAUDE.md loaded, brief skills used, no code edit after the last test/build/lint; `internal/harness/checks.go`); gaps block the Stop once, feed back as the next prompt and leave a `completion_check` event |
 | Session transcripts | `~/.claude/projects/...` (token counts come from here) |
 
 ## Code map
@@ -93,7 +93,7 @@ Use a throwaway home for experiments: `conveyor --home $(mktemp -d) ...`. Never 
 | Learnings / automations / Jira | `internal/learning`, `internal/automation`, `internal/jira` |
 | Wails bindings (thin) | `internal/ui/app.go`; app entry `main.go` |
 | Example connectors | `examples/*.json` (embedded, listed under Connectors > Detected, never auto-installed): working manifests to copy when writing a new connector |
-| UI (React + Mantine) | `frontend/src`: `App.tsx` nav, `views.tsx` board/focus popup/task page, `workspace.tsx` task sidebar, `relations.tsx`, `epic.tsx` + `epicLayout.ts` (epic view on @xyflow/react: cards, groups, header strip; layering tested by `node --experimental-strip-types --test frontend/test/epicLayout.test.mjs`; `ListSkills` binding feeds the skills picker), `forms.tsx` dialogs + settings (incl. Repos tab), `agents.tsx`, `automations.tsx`, `apps.tsx`, `logs.tsx`, `terminals.tsx` |
+| UI (React + Mantine) | `frontend/src`: `App.tsx` nav, `views.tsx` board/focus popup/task page, `workspace.tsx` task sidebar, `relations.tsx`, `epic.tsx` + `epicLayout.ts` (epic view on @xyflow/react: cards, groups, header strip; layering tested by `node --experimental-strip-types --test frontend/test/epicLayout.test.mjs`; `ListSkills` binding feeds the skills picker), `forms.tsx` dialogs + settings (incl. Repos tab), `agents.tsx`, `automations.tsx`, `connectors.tsx`, `logs.tsx`, `terminals.tsx` |
 
 ## Testing in the repo root (graft)
 
