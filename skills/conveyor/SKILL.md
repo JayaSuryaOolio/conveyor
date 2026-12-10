@@ -20,7 +20,7 @@ Loop step: `loopRule` in `internal/brief` (every brief) asks a run that changed 
 
 The law: help the human get things done, not make them weaker; the agent types, the human owns the approach. Decisions (`decision:`/`dispute:` status-block lines, `conveyor task decision`) are rendered under `## Decisions` in every brief; follow them, dispute one rather than undo it. Human habits this supports, so point the human at them when relevant: approve the approach, read the first diff before the bots, state decisions as decisions, turn style fixes into skill lines, batch feedback, `#fresh` only after decisions are recorded (`docs/guide.md`, "Working with agents").
 
-Statuses: backlog, todo, running, needs_you, review, failed, done, cancelled. Allowed moves: `internal/store/status.go`.
+Statuses: backlog, todo, running, needs_you, review, failed, done, cancelled, archived (parked; human-only in and out). Allowed moves: `internal/store/status.go`.
 Model precedence: task `model` > agent file `model:` > `default_model` setting.
 
 ## Commands you'll use
