@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -76,20 +77,52 @@ func AttachmentHandler(home string) http.Handler {
 
 var clipboardPNG = regexp.MustCompile(`data PNGf([0-9A-Fa-f]+)`)
 
-// SaveClipboardImage stores the PNG on the macOS clipboard. The webview exposes an image-only
-// clipboard as "Files" with no data to the paste event, so the app reads it natively instead.
+var errNoClipboardImage = errors.New("no image on the clipboard")
+
+// runCmd is swapped in tests.
+var runCmd = func(name string, args ...string) ([]byte, error) { return exec.Command(name, args...).Output() }
+
+// clipboardImageB64 returns the clipboard image as base64 PNG. Webviews (WKWebView, WebKitGTK) give
+// an image-only paste event no data, so the app reads the clipboard natively with one tool per OS.
+func clipboardImageB64() (string, error) {
+	switch runtime.GOOS {
+	case "darwin":
+		out, err := runCmd("osascript", "-e", "the clipboard as «class PNGf»")
+		if err != nil {
+			return "", errNoClipboardImage
+		}
+		m := clipboardPNG.FindSubmatch(out)
+		if m == nil {
+			return "", errNoClipboardImage
+		}
+		data, err := hex.DecodeString(string(m[1]))
+		if err != nil {
+			return "", fmt.Errorf("decode clipboard image: %w", err)
+		}
+		return base64.StdEncoding.EncodeToString(data), nil
+	case "linux":
+		// ponytail: Wayland then X11; users need wl-clipboard or xclip installed.
+		for _, c := range [][]string{{"wl-paste", "--type", "image/png"}, {"xclip", "-selection", "clipboard", "-t", "image/png", "-o"}} {
+			if out, err := runCmd(c[0], c[1:]...); err == nil && len(out) > 0 {
+				return base64.StdEncoding.EncodeToString(out), nil
+			}
+		}
+	case "windows":
+		out, err := runCmd("powershell", "-NoProfile", "-STA", "-Command",
+			"Add-Type -AssemblyName System.Windows.Forms; $i=[Windows.Forms.Clipboard]::GetImage(); if(-not $i){exit 1}; "+
+				"$m=New-Object IO.MemoryStream; $i.Save($m,[Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($m.ToArray())")
+		if b := strings.TrimSpace(string(out)); err == nil && b != "" {
+			return b, nil
+		}
+	}
+	return "", errNoClipboardImage
+}
+
+// SaveClipboardImage stores the PNG on the system clipboard (macOS, Linux, Windows).
 func SaveClipboardImage(home, key string) (string, error) {
-	out, err := exec.Command("osascript", "-e", "the clipboard as «class PNGf»").Output()
+	b, err := clipboardImageB64()
 	if err != nil {
-		return "", errors.New("no image on the clipboard")
+		return "", err
 	}
-	m := clipboardPNG.FindSubmatch(out)
-	if m == nil {
-		return "", errors.New("no image on the clipboard")
-	}
-	data, err := hex.DecodeString(string(m[1]))
-	if err != nil {
-		return "", fmt.Errorf("decode clipboard image: %w", err)
-	}
-	return SaveAttachment(home, key, "image.png", base64.StdEncoding.EncodeToString(data))
+	return SaveAttachment(home, key, "image.png", b)
 }

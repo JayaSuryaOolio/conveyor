@@ -407,6 +407,12 @@ workspaces/<KEY>/attachments/   pasted images
 
 Outside it, Conveyor reads `~/.claude/projects` (session transcripts), `~/.claude/agents`, and writes `~/.claude/skills/conveyor/` and removes Conveyor's old hooks from `~/.claude/settings.json` only through `conveyor plugin install`.
 
+## Known issues
+
+- **Pasting an image into the markdown editor does nothing (fixed on macOS, PR #424).** WKWebView gives an image-only paste event no data (`types` is `["Files"]`, `items` and `files` are empty, `navigator.clipboard.read()` returns nothing). This hit screenshots and "Copy Image" from a browser. Fix: when the event reports `Files` but carries none, the editor calls `SaveClipboardImage`, which reads the clipboard PNG natively and attaches it. #424 is on this branch (it landed as 75546b7); it was macOS only, and the same binding now reads the clipboard on Linux (`wl-paste`, else `xclip`; install one) and Windows (PowerShell) too.
+- **Remaining gaps.** The native read takes PNG only: an image available only as TIFF or JPEG, and a file copied in Finder (the clipboard holds a file URL), still show the "no image on the clipboard" error. Windows is untested: WebView2 probably delivers the data to the paste event itself, so the native path may never run. Linux is untested on real WebKitGTK.
+- **Pasted image shows a broken `?` under `wails dev`.** Vite answers `/attachments/...` before Wails' handler. Check image paste with `wails build`.
+
 ## Troubleshooting
 
 Recipes for specific failures (a run stuck after its session finished, an untracked PR) are in [troubleshooting.md](troubleshooting.md) (run/session identity: [session-identity.md](session-identity.md)).

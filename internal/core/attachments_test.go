@@ -2,10 +2,12 @@ package core
 
 import (
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -99,5 +101,27 @@ func TestAttachmentHTML(t *testing.T) {
 	AttachmentHandler(home).ServeHTTP(w, httptest.NewRequest("GET", "/attachments"+filepath.Dir(home)+"/x.html", nil))
 	if w.Code != http.StatusNotFound {
 		t.Errorf("html outside home: %d", w.Code)
+	}
+}
+
+func TestClipboardImageFallback(t *testing.T) {
+	old := runCmd
+	defer func() { runCmd = old }()
+	runCmd = func(name string, args ...string) ([]byte, error) {
+		if name == "xclip" {
+			return []byte("png"), nil
+		}
+		return nil, errors.New("not installed")
+	}
+	got, err := clipboardImageB64()
+	switch runtime.GOOS {
+	case "linux":
+		if err != nil || got != "cG5n" {
+			t.Fatalf("linux fallback to xclip: %q %v", got, err)
+		}
+	case "darwin", "windows":
+		if err == nil {
+			t.Fatal("failing tool must give an error")
+		}
 	}
 }
