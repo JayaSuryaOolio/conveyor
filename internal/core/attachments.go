@@ -2,10 +2,12 @@ package core
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -70,4 +72,24 @@ func AttachmentHandler(home string) http.Handler {
 		}
 		http.ServeFile(w, r, p)
 	})
+}
+
+var clipboardPNG = regexp.MustCompile(`data PNGf([0-9A-Fa-f]+)`)
+
+// SaveClipboardImage stores the PNG on the macOS clipboard. The webview exposes an image-only
+// clipboard as "Files" with no data to the paste event, so the app reads it natively instead.
+func SaveClipboardImage(home, key string) (string, error) {
+	out, err := exec.Command("osascript", "-e", "the clipboard as «class PNGf»").Output()
+	if err != nil {
+		return "", errors.New("no image on the clipboard")
+	}
+	m := clipboardPNG.FindSubmatch(out)
+	if m == nil {
+		return "", errors.New("no image on the clipboard")
+	}
+	data, err := hex.DecodeString(string(m[1]))
+	if err != nil {
+		return "", fmt.Errorf("decode clipboard image: %w", err)
+	}
+	return SaveAttachment(home, key, "image.png", base64.StdEncoding.EncodeToString(data))
 }
