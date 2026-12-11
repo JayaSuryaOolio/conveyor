@@ -119,7 +119,7 @@ func TestStack(t *testing.T) {
 
 	// A dirty tree is refused.
 	os.WriteFile(filepath.Join(bWT, "b.txt"), []byte("edited"), 0o644)
-	if err := Restack(db, get()); err == nil || !strings.Contains(err.Error(), "uncommitted") {
+	if err := Restack(db, get()); err == nil || !strings.Contains(err.Error(), "uncommitted") || !strings.Contains(err.Error(), "b.txt") {
 		t.Fatalf("dirty: %v", err)
 	}
 	git(t, bWT, "checkout", "--", "b.txt")

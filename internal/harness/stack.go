@@ -123,8 +123,16 @@ func rebuild(db *sql.DB, wt string, tr store.TaskRepo, open, all []string) (move
 	if rebasing(wt) {
 		return false, errors.New("a rebase, merge or cherry-pick is in progress; finish or abort it")
 	}
-	if out, err := workspace.Git(wt, "status", "--porcelain", "--untracked-files=no"); err != nil || out != "" {
-		return false, errors.New("the worktree has uncommitted changes; commit or discard them")
+	out, err := workspace.Git(wt, "status", "--porcelain", "--untracked-files=no")
+	if err != nil {
+		return false, err
+	}
+	if out != "" {
+		lines := strings.Split(out, "\n")
+		if len(lines) > 5 {
+			lines = append(lines[:5], fmt.Sprintf("... and %d more", len(lines)-5))
+		}
+		return false, fmt.Errorf("the worktree has uncommitted changes (%s); commit or discard them", strings.Join(lines, "; "))
 	}
 	repo, err := store.GetRepoByName(db, tr.RepoName)
 	if err != nil {
@@ -152,7 +160,7 @@ func rebuild(db *sql.DB, wt string, tr store.TaskRepo, open, all []string) (move
 		}
 	}
 	notList := append([]string{"--not"}, exclude...)
-	out, err := workspace.Git(wt, append([]string{"rev-list", "--topo-order", "--reverse", "--no-merges", "HEAD"}, notList...)...)
+	out, err = workspace.Git(wt, append([]string{"rev-list", "--topo-order", "--reverse", "--no-merges", "HEAD"}, notList...)...)
 	if err != nil {
 		return false, err
 	}
