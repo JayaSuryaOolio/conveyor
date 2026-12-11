@@ -144,3 +144,15 @@ func TestStack(t *testing.T) {
 		t.Fatal("restack after merge moved the branch again")
 	}
 }
+
+func TestDirtyError(t *testing.T) {
+	e := dirtyError("M bun.lock\n M web/package-lock.json").Error()
+	for _, want := range []string{"bun.lock", "package-lock.json", "`bun install`", "`npm install`", "reply yes"} {
+		if !strings.Contains(e, want) {
+			t.Errorf("missing %q in %s", want, e)
+		}
+	}
+	if e := dirtyError("M main.go").Error(); strings.Contains(e, "reply yes") {
+		t.Errorf("offered discard for non-lockfile: %s", e)
+	}
+}
