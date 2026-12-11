@@ -181,6 +181,11 @@ func (a *App) SaveAttachment(key, name, dataBase64 string) (string, error) {
 	return core.SaveAttachment(a.svc.Home, key, name, dataBase64)
 }
 
+// SaveClipboardImage stores the image on the system clipboard and returns its absolute path.
+func (a *App) SaveClipboardImage(key string) (string, error) {
+	return core.SaveClipboardImage(a.svc.Home, key)
+}
+
 // ShowError logs a frontend error and shows it in a native dialog
 // (the macOS webview silently drops window.alert).
 func (a *App) ShowError(msg string) {
