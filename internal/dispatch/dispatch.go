@@ -638,7 +638,12 @@ func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.C
 		if len(msg) > 1500 {
 			msg = msg[:1500] + "..."
 		}
-		return store.Run{}, d.hold(task, "Not started: the stack label needs this task's branch rebuilt on its blockers' branches, and that failed, so every worktree was left as it was.\n\n```\n"+msg+"\n```\n\nFix it and press Retry, or remove the stack label. A comment here also retries.", kind)
+		why := "" // a held task tried again because of a new comment: say which, so the human sees that comment started an attempt that failed
+		if n := len(delta); n > 0 {
+			c := delta[n-1]
+			why = fmt.Sprintf(" Tried again because of a %s comment%s.", c.Author, map[bool]string{true: " (" + c.Source + ")", false: ""}[c.Source != ""])
+		}
+		return store.Run{}, d.hold(task, "Not started: the stack label needs this task's branch rebuilt on its blockers' branches, and that failed, so every worktree was left as it was."+why+"\n\n```\n"+msg+"\n```\n\nFix it and press Retry, or remove the stack label. A comment here also retries.", kind)
 	}
 	bgRunner := d.runnerForTask(task)
 	settings, err := bgRunner.WriteSettings(d.Svc.Home, d.Svc.Bin)

@@ -234,7 +234,7 @@ func TestStackedTaskStartsOnBlockerInReview(t *testing.T) {
 	e.now = time.Now().Add(time.Minute)
 	e.tick(t)
 	cs2, _ := store.ListComments(e.db, held.ID)
-	if last := cs2[len(cs2)-1]; last.Author != store.AuthorSystem || !strings.HasPrefix(last.Source, core.SourceHeld) || e.get(t, held.ID).Status != store.StatusNeedsYou {
+	if last := cs2[len(cs2)-1]; last.Author != store.AuthorSystem || !strings.HasPrefix(last.Source, core.SourceHeld) || !strings.Contains(last.Body, "Tried again because of a human comment") || e.get(t, held.ID).Status != store.StatusNeedsYou {
 		t.Fatalf("no second start attempt after a human comment: %+v", cs2)
 	}
 	// The blocker is merged meanwhile; "Retry rebuild" runs on the next tick, no debounce wait.
