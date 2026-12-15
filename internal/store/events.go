@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -36,6 +37,16 @@ func ListEvents(db *sql.DB, taskID int64) ([]Event, error) {
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// LastEvent returns a task's newest event; ok is false when it has none.
+func LastEvent(db *sql.DB, taskID int64) (e Event, ok bool, err error) {
+	err = db.QueryRow(`SELECT id, task_id, kind, detail, created_at FROM events WHERE task_id=? ORDER BY id DESC LIMIT 1`, taskID).
+		Scan(&e.ID, &e.TaskID, &e.Kind, &e.Detail, &e.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return e, false, nil
+	}
+	return e, err == nil, err
 }
 
 // statusDetail is the status_changed event detail: "from -> to (actor)". StatusEventsAfter parses it back.
