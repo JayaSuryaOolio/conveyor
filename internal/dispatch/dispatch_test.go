@@ -1196,3 +1196,46 @@ func TestRunRecordsModel(t *testing.T) {
 		}
 	}
 }
+
+// A session idle at its prompt for over idleSlot must not hold a max_parallel slot; a todo task that
+// still waits behind the cap is told so once.
+func TestIdleRunFreesSlot(t *testing.T) {
+	e := setup(t)
+	store.SetSetting(e.db, "max_parallel", "1")
+	first := e.task(t, "first", 5)
+	e.tick(t)
+	second := e.task(t, "second", 0)
+	e.tick(t)
+	if e.get(t, second.ID).Status != store.StatusTodo {
+		t.Fatal("second launched past the cap")
+	}
+	store.RecordEvent(e.db, first.ID, "notification", "idle_prompt Claude is waiting for your input")
+	os.WriteFile(filepath.Join(e.fake, "agents.json"), []byte(`[{"id":"abcd0001","sessionId":"s1","state":"working"}]`), 0o644) // alive: the reaper must not free the slot
+	e.now = time.Now().Add(idleSlot + time.Minute)
+	e.tick(t)
+	if e.get(t, second.ID).Status != store.StatusRunning {
+		t.Fatal("idle run still held the slot")
+	}
+}
+
+func TestCapWaitNotedOnce(t *testing.T) {
+	e := setup(t)
+	store.SetSetting(e.db, "max_parallel", "1")
+	e.task(t, "first", 5)
+	e.tick(t)
+	w := e.task(t, "second", 0)
+	os.WriteFile(filepath.Join(e.fake, "agents.json"), []byte(`[{"id":"abcd0001","sessionId":"s1","state":"working"}]`), 0o644) // alive: the reaper must not free the slot
+	e.now = time.Now().Add(idleSlot + time.Minute)
+	e.tick(t)
+	e.tick(t)
+	n := 0
+	cs, _ := store.ListComments(e.db, w.ID)
+	for _, c := range cs {
+		if c.Author == store.AuthorSystem && strings.Contains(c.Body, "max_parallel") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("system notes %d, want 1", n)
+	}
+}

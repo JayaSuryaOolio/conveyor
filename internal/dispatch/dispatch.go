@@ -33,7 +33,10 @@ import (
 )
 
 const (
-	reapGrace  = 30 * time.Second
+	reapGrace = 30 * time.Second
+	// idleSlot: a run whose session has sat at an input prompt (idle_prompt, no Stop) this long no longer holds a
+	// max_parallel slot, and a todo task waiting behind the cap this long gets a system comment.
+	idleSlot   = 10 * time.Minute
 	prPollEach = 60 * time.Second
 )
 
@@ -45,8 +48,9 @@ type Dispatcher struct {
 
 	lastPoll time.Time
 	lastHook time.Time
-	autoBusy atomic.Bool // an automation pass is in flight (prechecks can take a minute)
-	prBusy   atomic.Bool // a PR poll is in flight (one gh call per task, serial)
+	autoBusy atomic.Bool    // an automation pass is in flight (prechecks can take a minute)
+	prBusy   atomic.Bool    // a PR poll is in flight (one gh call per task, serial)
+	capNoted map[int64]bool // todo tasks already told they wait behind max_parallel
 
 	wakeOnce sync.Once
 	wakeCh   chan struct{} // buffered 1: a pending wake coalesces with any later ones
@@ -519,7 +523,7 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 	busy, auto := map[int64]bool{}, 0
 	for _, r := range runs {
 		busy[r.TaskID] = true
-		if r.Kind == "auto" {
+		if r.Kind == "auto" && !d.idleAtPrompt(r.TaskID) {
 			auto++
 		}
 	}
@@ -533,6 +537,7 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 		if auto >= max || ctx.Err() != nil {
 			if auto >= max {
 				d.logf("max_parallel %d reached (%d auto runs active): %d todo task(s) waiting", max, auto, len(tasks))
+				d.noteCapWait(tasks, max)
 			}
 			break
 		}
@@ -583,6 +588,31 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 		auto++
 	}
 	return nil
+}
+
+// idleAtPrompt: the task's newest event is an idle_prompt notification older than idleSlot, i.e. its
+// session waits on the human and nothing has happened since (a Stop or status change would be newer).
+func (d *Dispatcher) idleAtPrompt(taskID int64) bool {
+	e, ok, err := store.LastEvent(d.Svc.DB, taskID)
+	return err == nil && ok && e.Kind == "notification" && strings.HasPrefix(e.Detail, "idle_prompt") &&
+		d.now().Sub(parseTime(e.CreatedAt)) > idleSlot
+}
+
+// noteCapWait tells each todo task waiting behind max_parallel for over idleSlot, once, so the wait is visible on the task.
+func (d *Dispatcher) noteCapWait(tasks []store.Task, max int) {
+	if d.capNoted == nil {
+		d.capNoted = map[int64]bool{}
+	}
+	for _, t := range tasks {
+		if d.capNoted[t.ID] || d.now().Sub(parseTime(t.UpdatedAt)) <= idleSlot {
+			continue
+		}
+		d.capNoted[t.ID] = true // ponytail: in memory, so a restart may repeat it once
+		note := fmt.Sprintf("Waiting in todo: max_parallel %d is reached. Finish or stop a running task, or raise max_parallel in settings.", max)
+		if _, err := store.AddComment(d.Svc.DB, store.Comment{TaskID: t.ID, Author: store.AuthorSystem, Body: note}); err != nil {
+			d.logf("cap wait note %s: %v", t.Key, err)
+		}
+	}
 }
 
 // missingSkills lists the task's skill:* labels that no repo or user skill provides.
