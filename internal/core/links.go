@@ -75,6 +75,10 @@ func (s *Service) AdoptChild(parent, child string) error {
 // SourceApprovedLabel marks the "spec approved" comment the 'approved' label queues.
 const SourceApprovedLabel = "label:approved"
 
+func isArchiveTree(name string) bool {
+	return strings.EqualFold(strings.TrimSpace(name), store.LabelArchiveTree)
+}
+
 func isApproved(name string) bool { return strings.EqualFold(strings.TrimSpace(name), store.LabelApproved) }
 
 // AddLabel puts a label (created if new) on the task with key. Newly adding 'approved' queues a
@@ -86,8 +90,18 @@ func (s *Service) AddLabel(key, name string) error {
 		return err
 	}
 	had := slices.ContainsFunc(t.Labels, isApproved)
-	if err := store.AddLabel(s.DB, t.ID, name); err != nil || had || !isApproved(name) {
+	hadTree := slices.ContainsFunc(t.Labels, isArchiveTree)
+	if err := store.AddLabel(s.DB, t.ID, name); err != nil {
 		return err
+	}
+	if isArchiveTree(name) {
+		if hadTree { // already applied: later sub-tasks are not archived
+			return nil
+		}
+		return s.archiveTree(t, true)
+	}
+	if had || !isApproved(name) {
+		return nil
 	}
 	_, err = s.AddCommentVia(key, store.AuthorHuman, SourceApprovedLabel, "spec approved", Note)
 	return err
@@ -100,11 +114,48 @@ func (s *Service) RemoveLabel(key, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := store.RemoveLabel(s.DB, t.ID, name); err != nil || !isApproved(name) {
+	hadTree := slices.ContainsFunc(t.Labels, isArchiveTree)
+	if err := store.RemoveLabel(s.DB, t.ID, name); err != nil {
 		return err
+	}
+	if isArchiveTree(name) {
+		if !hadTree {
+			return nil
+		}
+		return s.archiveTree(t, false)
+	}
+	if !isApproved(name) {
+		return nil
 	}
 	if n, err := store.DeleteQueuedBySource(s.DB, t.ID, SourceApprovedLabel); err != nil || n == 0 {
 		return err
 	}
 	return store.ReleaseIfNothingQueued(s.DB, t.ID)
+}
+
+// archiveTree archives t and all its sub-tasks (on), or restores each one's earlier status (off).
+// Sub-tasks added later are not touched. Active runs are ended first when archiving.
+func (s *Service) archiveTree(t store.Task, on bool) error {
+	kids, err := store.Descendants(s.DB, t.ID)
+	if err != nil {
+		return err
+	}
+	for i, k := range append([]store.Task{t}, kids...) {
+		if !on && i > 0 && slices.ContainsFunc(k.Labels, isArchiveTree) { // its own label still holds
+			continue
+		}
+		if on {
+			runs, err := s.autoRuns(k.ID)
+			if err != nil {
+				return err
+			}
+			if err := s.endRuns(runs); err != nil {
+				return err
+			}
+		}
+		if _, err := store.SetArchived(s.DB, k.ID, on); err != nil {
+			return fmt.Errorf("%s: %w", k.Key, err)
+		}
+	}
+	return nil
 }

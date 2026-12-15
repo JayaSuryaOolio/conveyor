@@ -73,6 +73,9 @@ const (
 
 var ReservedLabels = []string{LabelApproved, LabelArchived, LabelStack, LabelReplySTE, LabelSTE, LabelNoPR}
 
+// LabelArchiveTree archives the task and its sub-tasks (core.archiveTree). Not reserved: it is not seeded.
+const LabelArchiveTree = "archived:*"
+
 // AddLabel creates the label if new (names are case-insensitive, trimmed) and puts it on the task. Adding twice is a no-op.
 // A custom spelling of a reserved label (e.g. "Archived") is stored as the reserved one.
 func AddLabel(db *sql.DB, taskID int64, name string) error {
