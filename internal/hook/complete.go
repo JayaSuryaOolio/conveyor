@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/JayaSuryaOolio/conveyor/internal/harness"
@@ -18,10 +19,19 @@ import (
 // whatever it still lacks.
 func completionGaps(db *sql.DB, task store.Task, run store.Run, p payload, prSynced bool) ([]string, error) {
 	block, _, ok := statusblock.Parse(p.LastAssistantMessage)
-	if run.Kind != "auto" || !ok || block.Status != "done" || p.StopHookActive {
+	if run.Kind != "auto" || p.StopHookActive {
 		return nil, nil
 	}
 	if approachRun(db, task, run) { // nothing is owed before the human acks; never push for a commit or PR (CV-262)
+		return nil, nil
+	}
+	if !ok { // CV-289: a reply with no status block parks the task in needs_you; ask for it once unless this is a question
+		if m := strings.TrimSpace(p.LastAssistantMessage); m == "" || strings.HasSuffix(m, "?") || strings.Contains(m, "Decision needed:") {
+			return nil, nil
+		}
+		return []string{"the reply has no <conveyor> status block; end with it (status: done|failed, summary, state, next, criteria)"}, nil
+	}
+	if block.Status != "done" {
 		return nil, nil
 	}
 	task, err := store.GetTask(db, task.ID) // refreshPR may have just set pr_url
@@ -29,6 +39,9 @@ func completionGaps(db *sql.DB, task store.Task, run store.Run, p payload, prSyn
 		return nil, err
 	}
 	kind := store.LabelValue(task, store.PrefixKind)
+	if slices.Contains(task.Labels, store.LabelNoPR) { // CV-289: throwaway work, no commit or PR owed
+		return nil, nil
+	}
 	if kind == "prototype" || kind == "research" { // their kind rules say open no PR and keep no loop: nothing is owed
 		return nil, nil
 	}

@@ -347,7 +347,7 @@ func TestResumeUsesNewestRunOfSession(t *testing.T) {
 	e := setup(t, store.StatusRunning)
 	e.run(t, "auto", "finished", "S1", "first")
 	r2 := e.run(t, "auto", "running", "S1", "second")
-	e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "q"})
+	e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "q?"})
 	got, _ := store.GetRun(e.db, r2.ID)
 	if got.Status != "finished" {
 		t.Fatalf("%+v", got)
@@ -429,7 +429,7 @@ func TestStopWithPendingBackgroundJobStaysRunning(t *testing.T) {
 			e.run(t, "auto", "running", "S1", "do it")
 			tp := filepath.Join(t.TempDir(), "t.jsonl")
 			os.WriteFile(tp, []byte(c.transcript), 0o644)
-			if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "waiting", "transcript_path": tp}); err != nil {
+			if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "waiting?", "transcript_path": tp}); err != nil {
 				t.Fatal(err)
 			}
 			if got := e.status(t).Status; got != c.want {
@@ -537,7 +537,7 @@ func TestStopAgyReadsLogWhenMessageEmpty(t *testing.T) {
 func TestStopWithoutBlockRecordsEvent(t *testing.T) {
 	e := setup(t, store.StatusRunning)
 	e.run(t, "auto", "running", "S1", "do it")
-	if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "no block here"}); err != nil {
+	if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "no block here?"}); err != nil {
 		t.Fatal(err)
 	}
 	evs, _ := store.ListEvents(e.db, e.task.ID)
@@ -552,13 +552,13 @@ func TestStopWithoutBlockRecordsEvent(t *testing.T) {
 func TestSecondStopAfterRunEndedPostsNewComment(t *testing.T) {
 	e := setup(t, store.StatusRunning)
 	e.run(t, "auto", "running", "S1", "do it")
-	for _, m := range []string{"the answer", "build finished"} {
+	for _, m := range []string{"the answer?", "build finished?"} {
 		if err := e.fire(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": m}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	cs, _ := store.ListComments(e.db, e.task.ID)
-	if len(cs) != 2 || cs[0].Body != "the answer" || cs[1].Body != "build finished" {
+	if len(cs) != 2 || cs[0].Body != "the answer?" || cs[1].Body != "build finished?" {
 		t.Fatalf("%+v", cs)
 	}
 }
