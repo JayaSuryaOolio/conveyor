@@ -58,13 +58,13 @@ New tasks start in backlog; pass `--todo` to let the dispatcher launch them.
 
 ## Status block
 
-End every final reply with this block, except a first-run Approach. Omit it to ask the human a question instead.
+End every final reply with this block, including a first-run Approach and a question for the human (status: needs_you).
 Your final reply, with or without the block, is posted to the thread as your comment. `conveyor task comment` adds to this task's thread outside a reply, such as when an automation or background task woke you.
-Blocked on something only the human can do (install a tool, log in, make a decision)? Omit the block and ask: status: failed triggers an automatic retry.
+Blocked on something only the human can do (install a tool, log in, make a decision)? Use status: needs_you and put the question in summary and next: status: failed triggers an automatic retry.
 
 ```
 <conveyor>
-status: done | failed
+status: done | failed | needs_you
 summary: one paragraph
 state: branch ..., PR #N, tests: pass|fail|not run
 next: what remains

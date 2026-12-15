@@ -22,17 +22,16 @@ func completionGaps(db *sql.DB, task store.Task, run store.Run, p payload, prSyn
 	if run.Kind != "auto" || p.StopHookActive {
 		return nil, nil
 	}
-	if approachRun(db, task, run) { // nothing is owed before the human acks; never push for a commit or PR (CV-262)
-		return nil, nil
-	}
-	if !ok { // CV-289: a reply with no status block parks the task in needs_you; ask for it once unless this is a question
-		// agy's Stop payload has no stop_hook_active to make the ask once-only, so it is never asked.
-		m := strings.TrimSpace(p.LastAssistantMessage)
-		last := m[strings.LastIndex(m, "\n")+1:] // a question in the closing line, even with markdown after the "?"
-		if run.Runner == "agy" || m == "" || strings.Contains(last, "?") || strings.Contains(m, "Decision needed:") {
+	if !ok { // CV-289: every reply ends with the block (a question is status: needs_you); ask once
+		// agy's Stop payload has no stop_hook_active to make the ask once-only, so it is never asked; a run
+		// waiting on its own background job is not final yet.
+		if run.Runner == "agy" || strings.TrimSpace(p.LastAssistantMessage) == "" || bgPending(p.TranscriptPath, run.Prompt) {
 			return nil, nil
 		}
-		return []string{"the reply has no <conveyor> status block; end with it (status: done|failed, summary, state, next, criteria)"}, nil
+		return []string{"the reply has no <conveyor> status block; end with it (status: done|failed|needs_you, summary, state, next, criteria). Asking the human a question or presenting an Approach is status: needs_you"}, nil
+	}
+	if approachRun(db, task, run) { // nothing else is owed before the human acks; never push for a commit or PR (CV-262)
+		return nil, nil
 	}
 	if block.Status != "done" {
 		return nil, nil

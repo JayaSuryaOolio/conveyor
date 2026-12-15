@@ -343,9 +343,9 @@ func TestStopNeedsStatusBlockAndNoPR(t *testing.T) {
 	if !strings.Contains(out, "status block") {
 		t.Fatalf("no block asked for: %q", out)
 	}
-	out, _ = e.fireOut(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "Which repo?"})
+	out, _ = e.fireOut(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "Which repo?\n<conveyor>\nstatus: needs_you\nsummary: which repo?\nstate: -\nnext: answer\n</conveyor>"})
 	if out != "" {
-		t.Fatalf("question blocked: %q", out)
+		t.Fatalf("needs_you block refused: %q", out)
 	}
 	store.AddLabel(e.db, e.task.ID, "no-pr")
 	e.run(t, "auto", "running", "S2", "p")
