@@ -26,7 +26,10 @@ func completionGaps(db *sql.DB, task store.Task, run store.Run, p payload, prSyn
 		return nil, nil
 	}
 	if !ok { // CV-289: a reply with no status block parks the task in needs_you; ask for it once unless this is a question
-		if m := strings.TrimSpace(p.LastAssistantMessage); m == "" || strings.HasSuffix(m, "?") || strings.Contains(m, "Decision needed:") {
+		// agy's Stop payload has no stop_hook_active to make the ask once-only, so it is never asked.
+		m := strings.TrimSpace(p.LastAssistantMessage)
+		last := m[strings.LastIndex(m, "\n")+1:] // a question in the closing line, even with markdown after the "?"
+		if run.Runner == "agy" || m == "" || strings.Contains(last, "?") || strings.Contains(m, "Decision needed:") {
 			return nil, nil
 		}
 		return []string{"the reply has no <conveyor> status block; end with it (status: done|failed, summary, state, next, criteria)"}, nil
