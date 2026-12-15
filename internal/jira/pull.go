@@ -70,8 +70,8 @@ func pull(ctx context.Context, svc *core.Service, epic store.Task, src store.Jir
 			return created, err
 		}
 	}
-	// acli cannot return an issue's parent, so ask per synced child to know which task owns each sub-task.
-	// ponytail: one acli call per child; batch `parent in (...)` if epics grow past ~100 children.
+	// twg's query output has no parent field, so ask per synced child to know which task owns each sub-task.
+	// ponytail: one twg call per child; batch `parent in (...)` if epics grow past ~100 children.
 	rows, err := svc.DB.Query(`SELECT key, external_key FROM tasks WHERE parent_id=? AND external_key IS NOT NULL`, epic.ID)
 	if err != nil {
 		return created, fmt.Errorf("list synced children: %w", err)
@@ -104,11 +104,11 @@ func pull(ctx context.Context, svc *core.Service, epic store.Task, src store.Jir
 // upsert creates the task for an unseen issue (returning its key) or refreshes title and
 // description of one that has not started.
 func upsert(svc *core.Service, epic store.Task, src store.JiraSource, is issue, parentKey string) (string, error) {
-	desc := strings.TrimSpace(adfText(is.Fields.Description))
+	desc := strings.TrimSpace(adfText(is.Description))
 	t, err := store.TaskByExternalKey(svc.DB, is.Key)
 	if err == nil {
-		if (t.Status == store.StatusBacklog || t.Status == store.StatusTodo) && (t.Title != is.Fields.Summary || t.Description != desc) {
-			t.Title, t.Description = is.Fields.Summary, desc
+		if (t.Status == store.StatusBacklog || t.Status == store.StatusTodo) && (t.Title != is.Summary || t.Description != desc) {
+			t.Title, t.Description = is.Summary, desc
 			if err := store.UpdateTask(svc.DB, t); err != nil {
 				return "", err
 			}
@@ -120,7 +120,7 @@ func upsert(svc *core.Service, epic store.Task, src store.JiraSource, is issue, 
 	}
 
 	repo := ""
-	for _, l := range is.Fields.Labels {
+	for _, l := range is.Labels {
 		if n, ok := strings.CutPrefix(l, repoLabel); ok && repoKnown(svc, n) {
 			repo = n
 			break
@@ -130,7 +130,7 @@ func upsert(svc *core.Service, epic store.Task, src store.JiraSource, is issue, 
 		repo = src.DefaultRepo
 	}
 	in := core.NewTaskInput{
-		Title: is.Fields.Summary, Description: desc, ParentKey: parentKey,
+		Title: is.Summary, Description: desc, ParentKey: parentKey,
 		Source: "jira", CreatedBy: "jira", ExternalKey: is.Key, ExternalURL: browseURL(svc, is),
 	}
 	if repo != "" {

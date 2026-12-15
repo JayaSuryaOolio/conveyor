@@ -17,9 +17,9 @@ func argvLines(dir string) int {
 
 // AC4: the poller syncs due sources only, skips done ones, and backs off a failing source.
 func TestPollerTick(t *testing.T) {
-	dir := fakeAcli(t)
+	dir := fakeTwg(t)
 	svc, epic := pullEnv(t, "a")
-	respond(t, dir, "OS-1", `[{"key":"OS-2","fields":{"summary":"one"}}]`)
+	respond(t, dir, "OS-1", `[{"key":"OS-2","summary":"one"}]`)
 	p := &Poller{}
 	now := time.Now()
 
@@ -61,7 +61,7 @@ func TestPollerTick(t *testing.T) {
 
 // AC1: sources attach and detach by epic key.
 func TestSourceByKey(t *testing.T) {
-	dir := fakeAcli(t)
+	dir := fakeTwg(t)
 	os.WriteFile(dir+"/mine", []byte("OS-9\n"), 0o644)
 	svc, epic := pullEnv(t, "a")
 	if err := ClearSource(svc, epic.Key); err != nil {
@@ -87,9 +87,9 @@ func TestSourceByKey(t *testing.T) {
 	}
 }
 
-// AC10: only an epic assigned to the acli user attaches; others and acli failures store nothing.
+// AC10: only an epic assigned to the twg user attaches; others and twg failures store nothing.
 func TestSourceAssignedOnly(t *testing.T) {
-	dir := fakeAcli(t)
+	dir := fakeTwg(t)
 	os.WriteFile(dir+"/mine", []byte("OS-9\n"), 0o644)
 	svc, epic := pullEnv(t, "a")
 	ClearSource(svc, epic.Key)
@@ -106,8 +106,8 @@ func TestSourceAssignedOnly(t *testing.T) {
 	}
 
 	os.WriteFile(dir+"/fail", nil, 0o644)
-	if err := SetSource(svc, epic.Key, store.JiraSource{JiraKey: "OS-9"}); err == nil || !strings.Contains(err.Error(), "acli failed") {
-		t.Fatalf("acli failure: %v", err)
+	if err := SetSource(svc, epic.Key, store.JiraSource{JiraKey: "OS-9"}); err == nil || !strings.Contains(err.Error(), "twg failed") {
+		t.Fatalf("twg failure: %v", err)
 	}
 	if s, _ := GetSource(svc, epic.Key); s != nil {
 		t.Fatalf("source stored: %+v", s)
