@@ -30,7 +30,7 @@ func TestLabels(t *testing.T) {
 	if got, _ := TaskLabels(db, a.ID); !slices.Equal(got, []string{"bug"}) {
 		t.Fatalf("after remove = %v", got)
 	}
-	if all, _ := ListLabels(db); !slices.Equal(all, []string{"approved", "archived", "bug", "reply:asd-ste100", "spec:asd-ste100", "ui"}) {
+	if all, _ := ListLabels(db); !slices.Equal(all, []string{"approved", "archived", "bug", "no-pr", "reply:asd-ste100", "spec:asd-ste100", "ui"}) {
 		t.Fatalf("all = %v", all)
 	}
 }

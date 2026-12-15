@@ -63,14 +63,15 @@ func ListLabels(db *sql.DB) ([]string, error) {
 
 // Reserved labels carry behaviour and are seeded at migrate time.
 const (
-	LabelApproved = "approved" // queues a "spec approved" comment (core.AddLabel)
-	LabelArchived = "archived" // prune-closed keeps the task row
-	LabelStack    = "stack"    // blockers in review stop blocking; runs restack onto their branches (harness.Restack)
+	LabelApproved = "approved"         // queues a "spec approved" comment (core.AddLabel)
+	LabelArchived = "archived"         // prune-closed keeps the task row
+	LabelStack    = "stack"            // blockers in review stop blocking; runs restack onto their branches (harness.Restack)
 	LabelReplySTE = "reply:asd-ste100" // brief adds the ASD-STE100 rule for replies (Approach, PR text, comments)
-	LabelSTE      = "spec:asd-ste100" // brief adds the ASD-STE100 rule for spec files; seeded so the dropdown lists it
+	LabelNoPR     = "no-pr"            // throwaway work: the completion gate does not ask for a commit or PR (CV-289)
+	LabelSTE      = "spec:asd-ste100"  // brief adds the ASD-STE100 rule for spec files; seeded so the dropdown lists it
 )
 
-var ReservedLabels = []string{LabelApproved, LabelArchived, LabelStack, LabelReplySTE, LabelSTE}
+var ReservedLabels = []string{LabelApproved, LabelArchived, LabelStack, LabelReplySTE, LabelSTE, LabelNoPR}
 
 // AddLabel creates the label if new (names are case-insensitive, trimmed) and puts it on the task. Adding twice is a no-op.
 // A custom spelling of a reserved label (e.g. "Archived") is stored as the reserved one.

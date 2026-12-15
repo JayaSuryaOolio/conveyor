@@ -332,3 +332,25 @@ func TestCompletionGapsLoopOwedOnce(t *testing.T) {
 		t.Fatalf("follow-up run: %q %v", g, err)
 	}
 }
+
+// CV-289: a reply with no status block is sent back once; a question is not; no-pr skips the commit and PR checks.
+func TestStopNeedsStatusBlockAndNoPR(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	wt, _ := e.worktree(t)
+	os.WriteFile(filepath.Join(wt, "dirty"), []byte("d"), 0o644)
+	e.run(t, "auto", "running", "S1", "p")
+	out, _ := e.fireOut(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "All done."})
+	if !strings.Contains(out, "status block") {
+		t.Fatalf("no block asked for: %q", out)
+	}
+	out, _ = e.fireOut(t, "Stop", map[string]any{"session_id": "S1", "last_assistant_message": "Which repo?\n<conveyor>\nstatus: needs_you\nsummary: which repo?\nstate: -\nnext: answer\n</conveyor>"})
+	if out != "" {
+		t.Fatalf("needs_you block refused: %q", out)
+	}
+	store.AddLabel(e.db, e.task.ID, "no-pr")
+	e.run(t, "auto", "running", "S2", "p")
+	out, _ = e.fireOut(t, "Stop", map[string]any{"session_id": "S2", "last_assistant_message": "Done.\n" + doneMsg})
+	if out != "" {
+		t.Fatalf("no-pr task blocked: %q", out)
+	}
+}

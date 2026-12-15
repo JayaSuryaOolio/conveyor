@@ -393,6 +393,8 @@ func ProcessStop(db *sql.DB, task store.Task, run store.Run, lastAssistantMessag
 				}
 			}
 		}
+	case hasBlock && block.Status == "needs_you": // a question or an Approach for the human: waits, no retry
+		task.ConsecutiveFailures = 0
 	case hasBlock:
 		task.ConsecutiveFailures++
 		max, _ := strconv.Atoi(store.GetSetting(db, "max_consecutive_failures"))

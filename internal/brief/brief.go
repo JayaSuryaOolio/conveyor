@@ -38,13 +38,13 @@ const (
 
 const statusBlock = `## Status block
 
-End every final reply with this block, except a first-run Approach. Omit it to ask the human a question instead.
+End every final reply with this block, including a first-run Approach and a question for the human (status: needs_you).
 Your final reply, with or without the block, is posted to the thread as your comment. ` + "`conveyor task comment`" + ` adds to this task's thread outside a reply, such as when an automation or background task woke you.
-Blocked on something only the human can do (install a tool, log in, make a decision)? Omit the block and ask: status: failed triggers an automatic retry.
+Blocked on something only the human can do (install a tool, log in, make a decision)? Use status: needs_you and put the question in summary and next: status: failed triggers an automatic retry.
 
 ` + "```" + `
 <conveyor>
-status: done | failed
+status: done | failed | needs_you
 summary: one paragraph
 state: branch ..., PR #N, tests: pass|fail|not run
 next: what remains
@@ -131,7 +131,7 @@ func rulesForTask(db *sql.DB, task store.Task, extra bool) string {
 const loopRule = "- Loop before `status: done`: when this run wrote code, have a subagent that has not seen your reasoning review the diff against this brief and the repo's conventions (the repo's reviewer or architect agent if it has one, else a general one), and have one exercise the change when it has behaviour to run. Fix what is valid; at most two rounds. No loop when the run only addresses PR review comments or makes a small fix to a nearly done task. Put what the loop found in your summary.\n"
 
 // approachRule is added to a task's first-run brief unless its approach was discussed or is stated.
-const approachRule = "- First run: before changing any code, reply with an Approach and no status block; the task then waits in needs_you. Lead with a diagram, the human reads pictures faster than text: load the `flow-player` skill, copy its `player.html` to `approach.html` next to BRIEF.md, fill only its `FLOW` object, and start the Approach with `![approach](<its absolute path>)`. Always use it, also when the picture has no order in time (put every arrow on step 1). Draw the change, not a generic box chart: the layers or modules it touches as lanes, the request or data flow through them as numbered arrows, new parts in one colour and reused ones (with paths) in another, and the open decisions as `ask` callouts on the card they affect. Text after it only for what the picture cannot say: new names, open decisions, risks, in a few short lines. Change nothing until the human acks; then record the approach as `decision:` lines and build it.\n"
+const approachRule = "- First run: before changing any code, reply with an Approach ending in a status block with status: needs_you; the task then waits in needs_you. Lead with a diagram, the human reads pictures faster than text: load the `flow-player` skill, copy its `player.html` to `approach.html` next to BRIEF.md, fill only its `FLOW` object, and start the Approach with `![approach](<its absolute path>)`. Always use it, also when the picture has no order in time (put every arrow on step 1). Draw the change, not a generic box chart: the layers or modules it touches as lanes, the request or data flow through them as numbered arrows, new parts in one colour and reused ones (with paths) in another, and the open decisions as `ask` callouts on the card they affect. Text after it only for what the picture cannot say: new names, open decisions, risks, in a few short lines. Change nothing until the human acks; then record the approach as `decision:` lines and build it.\n"
 
 // firstRun: the brief is for, or is re-rendered during, the task's first run. The dispatcher renders
 // before it creates the run row, but the task page (core.Actions) renders again while that run is live,

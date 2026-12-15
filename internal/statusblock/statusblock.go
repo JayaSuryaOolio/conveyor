@@ -15,7 +15,7 @@ type Criterion struct {
 
 // Block is a parsed status block.
 type Block struct {
-	Status               string // "done" | "failed"
+	Status               string // "done" | "failed" | "needs_you"
 	Summary, State, Next string
 	Criteria             []Criterion
 	Learnings, Spawn     []string
@@ -110,7 +110,7 @@ func parseBody(body string) (Block, bool) {
 	}
 	join := func(k string) string { return strings.TrimSpace(strings.Join(text[k], "\n")) }
 	b.Status = strings.ToLower(join("status"))
-	if b.Status != "done" && b.Status != "failed" {
+	if b.Status != "done" && b.Status != "failed" && b.Status != "needs_you" {
 		return Block{}, false
 	}
 	b.Summary, b.State, b.Next = join("summary"), join("state"), join("next")
