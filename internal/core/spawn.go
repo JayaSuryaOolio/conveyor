@@ -11,7 +11,7 @@ import (
 
 // SpawnChildren creates a backlog child task per "title | description" line, with the parent's repos (same primary)
 // and parent_id set, plus the parent's epic:<name> label when it is an epic member. A "[todo]" prefix on the title creates it
-// in todo instead, so the dispatcher starts it. A line without a description is skipped and reported in the error: the child's agent needs one.
+// in todo instead, so the dispatcher starts it. A "[stack]" prefix (in either order with "[todo]") stacks the child on the parent's branch (see stackChild). A line without a description is skipped and reported in the error: the child's agent needs one.
 func SpawnChildren(db *sql.DB, parent store.Task, lines []string) ([]store.Task, error) {
 	var out []store.Task
 	var errs []error
@@ -19,8 +19,15 @@ func SpawnChildren(db *sql.DB, parent store.Task, lines []string) ([]store.Task,
 		title, desc, _ := strings.Cut(line, "|")
 		title, desc = strings.TrimSpace(title), strings.TrimSpace(desc)
 		status := store.StatusBacklog
-		if rest, ok := strings.CutPrefix(title, "[todo]"); ok {
-			title, status = strings.TrimSpace(rest), store.StatusTodo
+		stack := false
+		for { // [todo] and [stack] in any order
+			if rest, ok := strings.CutPrefix(title, "[todo]"); ok {
+				title, status = strings.TrimSpace(rest), store.StatusTodo
+			} else if rest, ok := strings.CutPrefix(title, "[stack]"); ok {
+				title, stack = strings.TrimSpace(rest), true
+			} else {
+				break
+			}
 		}
 		if title == "" {
 			continue
@@ -33,7 +40,11 @@ func SpawnChildren(db *sql.DB, parent store.Task, lines []string) ([]store.Task,
 		for i, r := range parent.Repos {
 			links[i] = store.TaskRepo{RepoID: r.RepoID, IsPrimary: r.IsPrimary, Branch: slug(title, 40)}
 		}
-		t, err := store.CreateTask(db, store.Task{Title: title, Description: desc, Status: status, ParentID: &parent.ID}, links)
+		createAs := status
+		if stack {
+			createAs = store.StatusBacklog // promoted after it is wired, so the dispatcher never sees it unstacked
+		}
+		t, err := store.CreateTask(db, store.Task{Title: title, Description: desc, Status: createAs, ParentID: &parent.ID}, links)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("spawn %q: %w", title, err))
 			continue
@@ -43,7 +54,25 @@ func SpawnChildren(db *sql.DB, parent store.Task, lines []string) ([]store.Task,
 				errs = append(errs, fmt.Errorf("spawn %q: epic label: %w", title, err))
 			}
 		}
+		if stack {
+			if err := stackChild(db, parent.ID, t.ID); err != nil {
+				errs = append(errs, fmt.Errorf("spawn %q: stack: %w", title, err))
+			} else if status == store.StatusTodo {
+				if t, err = store.UpdateTaskStatus(db, t.ID, status, store.ActorHuman); err != nil {
+					errs = append(errs, fmt.Errorf("spawn %q: start: %w", title, err))
+				}
+			}
+		}
 		out = append(out, t)
 	}
 	return out, errors.Join(errs...)
+}
+
+// stackChild makes the child start on the parent's unmerged branch: the `stack` label plus a `parent blocks child` link
+// (harness.Restack rebases the child once the parent is in review).
+func stackChild(db *sql.DB, parentID, childID int64) error {
+	if err := store.AddLabel(db, childID, store.LabelStack); err != nil {
+		return err
+	}
+	return store.AddLink(db, parentID, childID, store.LinkBlocks)
 }

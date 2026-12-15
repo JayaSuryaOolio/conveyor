@@ -42,6 +42,7 @@ type NewTaskInput struct {
 	Runner      string
 	RunnerSet   bool // Runner is final: "" means default runner rather than the parent's
 	ParentKey   string
+	Stack       bool // stack the new task on its parent's branch (needs ParentKey)
 	Priority    int
 	// Source, ExternalKey and ExternalURL come from importers (default source is manual).
 	Source      string
@@ -87,6 +88,9 @@ func (s *Service) CreateTask(in NewTaskInput) (store.Task, error) {
 			return store.Task{}, fmt.Errorf("parent: %w", err)
 		}
 		parent = &p
+	}
+	if in.Stack && parent == nil {
+		return store.Task{}, fmt.Errorf("stack needs a parent")
 	}
 	if len(in.Repos) == 0 && parent != nil {
 		// A sub-task defaults to its parent's repos and primary.
@@ -143,7 +147,7 @@ func (s *Service) CreateTask(in NewTaskInput) (store.Task, error) {
 		Model: optional(in.Model), Agent: optional(in.Agent), Runner: optional(in.Runner), Status: store.StatusBacklog,
 		Source: in.Source, CreatedBy: optional(cmp.Or(in.CreatedBy, "human")), ExternalKey: optional(in.ExternalKey), ExternalURL: optional(in.ExternalURL),
 	}
-	if in.Start {
+	if in.Start && !in.Stack { // a stacked task is promoted after it is wired, so the dispatcher never sees it unstacked
 		t.Status = store.StatusTodo
 	}
 	if parent != nil {
@@ -159,8 +163,21 @@ func (s *Service) CreateTask(in NewTaskInput) (store.Task, error) {
 		}
 	}
 	created, err := store.CreateTask(s.DB, t, links)
-	if err != nil || !in.Epic {
+	if err != nil {
 		return created, err
+	}
+	if in.Stack {
+		if err := stackChild(s.DB, parent.ID, created.ID); err != nil {
+			return created, fmt.Errorf("stack: %w", err)
+		}
+		if in.Start {
+			if created, err = store.UpdateTaskStatus(s.DB, created.ID, store.StatusTodo, store.ActorHuman); err != nil {
+				return created, err
+			}
+		}
+	}
+	if !in.Epic {
+		return created, nil
 	}
 	if err := store.MakeEpic(s.DB, created.ID, cmp.Or(in.EpicName, strings.ToLower(created.Key))); err != nil {
 		return created, err

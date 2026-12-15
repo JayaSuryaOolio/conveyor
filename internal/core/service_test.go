@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -442,5 +443,32 @@ func TestApprovedLabelQueuesMessage(t *testing.T) {
 	all, _ := store.ListComments(s.DB, tk.ID)
 	if len(all) != 1 || all[0].ConsumedByRunID == nil {
 		t.Fatalf("after late remove: %+v", all)
+	}
+}
+
+func TestStackedChildren(t *testing.T) {
+	s := newSvc(t)
+	p, _ := s.CreateTask(NewTaskInput{Title: "parent", Repos: []string{"a"}})
+	if _, err := s.CreateTask(NewTaskInput{Title: "x", Repos: []string{"a"}, Stack: true}); err == nil {
+		t.Fatal("stack without parent should fail")
+	}
+	c1, err := s.CreateTask(NewTaskInput{Title: "via new", ParentKey: p.Key, Stack: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kids, err := SpawnChildren(s.DB, p, []string{"[stack] [todo] via spawn | d", "plain | d"})
+	if err != nil || len(kids) != 2 {
+		t.Fatal(kids, err)
+	}
+	if kids[0].Title != "via spawn" || kids[0].Status != store.StatusTodo {
+		t.Fatalf("%+v", kids[0])
+	}
+	for i, c := range []store.Task{c1, kids[0], kids[1]} {
+		labels, _ := store.TaskLabels(s.DB, c.ID)
+		rel, _ := store.ListRelations(s.DB, c)
+		stacked := slices.Contains(labels, store.LabelStack)
+		if want := i < 2; stacked != want || (len(rel.BlockedByAll) == 1) != want {
+			t.Errorf("child %d: labels %v blockedBy %v", i, labels, rel.BlockedByAll)
+		}
 	}
 }
