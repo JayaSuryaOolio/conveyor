@@ -12,7 +12,7 @@ var jiraKeyRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*-[0-9]+$`)
 // ValidJiraKey reports whether k is a PROJ-123 key, safe to interpolate into JQL.
 func ValidJiraKey(k string) bool { return jiraKeyRe.MatchString(k) }
 
-// JiraSource attaches a Jira epic to a Conveyor epic root. Auth stays in acli.
+// JiraSource attaches a Jira epic to a Conveyor epic root. Auth stays in twg.
 type JiraSource struct {
 	EpicID      int64   `json:"epic_id"`
 	JiraKey     string  `json:"jira_key"`

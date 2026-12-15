@@ -29,7 +29,7 @@ func GetSource(svc *core.Service, epicKey string) (*store.JiraSource, error) {
 	return &s, err
 }
 
-// SetSource attaches or reconfigures the epic's source. The Jira epic must be assigned to the acli user.
+// SetSource attaches or reconfigures the epic's source. The Jira epic must be assigned to the twg user.
 func SetSource(svc *core.Service, epicKey string, s store.JiraSource) error {
 	epic, err := store.GetTaskByKey(svc.DB, epicKey)
 	if err != nil {
@@ -47,7 +47,7 @@ func SetSource(svc *core.Service, epicKey string, s store.JiraSource) error {
 		return err
 	}
 	if len(mine) == 0 {
-		return fmt.Errorf("jira epic %s is not assigned to the acli user (or does not exist)", s.JiraKey)
+		return fmt.Errorf("jira epic %s is not assigned to the twg user (or does not exist)", s.JiraKey)
 	}
 	s.EpicID = epic.ID
 	return store.SetJiraSource(svc.DB, s)

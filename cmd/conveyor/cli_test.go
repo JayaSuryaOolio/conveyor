@@ -511,7 +511,7 @@ func TestEpicBranchesAndSessionsCLI(t *testing.T) {
 	}
 }
 
-// AC1/AC4: attach a source, sync via a fake acli, detach.
+// AC1/AC4: attach a source, sync via a fake twg, detach.
 func TestJiraCLI(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
@@ -525,10 +525,10 @@ func TestJiraCLI(t *testing.T) {
 	cv(t, home, "repo", "add", repo)
 	cv(t, home, "task", "new", "Epic", "--repo", name, "--epic")
 
-	acli := t.TempDir()
-	script := "#!/bin/sh\ncase \"$5\" in \"key = OS-1 \"*) echo '[{\"key\":\"OS-1\"}]';; \"parent = OS-1\"*) echo '[{\"key\":\"OS-2\",\"fields\":{\"summary\":\"child\"}}]';; *) echo '[]';; esac\n"
-	os.WriteFile(filepath.Join(acli, "acli"), []byte(script), 0o755)
-	t.Setenv("PATH", acli+":"+os.Getenv("PATH"))
+	twgDir := t.TempDir()
+	script := "#!/bin/sh\nshift 4\ncase \"$5\" in \"key = OS-1 \"*) echo '{\"data\":{\"issues\":[{\"key\":\"OS-1\"}]}}';; \"parent = OS-1\"*) echo '{\"data\":{\"issues\":[{\"key\":\"OS-2\",\"summary\":\"child\"}]}}';; *) echo '{\"data\":{\"issues\":[]}}';; esac\n"
+	os.WriteFile(filepath.Join(twgDir, "twg"), []byte(script), 0o755)
+	t.Setenv("PATH", twgDir+":"+os.Getenv("PATH"))
 
 	if out := cv(t, home, "jira", "source", "CV-1"); !strings.Contains(out, "no jira source") {
 		t.Fatal(out)
@@ -555,7 +555,7 @@ func TestJiraCLI(t *testing.T) {
 	}
 }
 
-// AC9: fake acli end to end through the binary: pull, idempotent re-pull, label->repo, write-back, epic completion.
+// AC9: fake twg end to end through the binary: pull, idempotent re-pull, label->repo, write-back, epic completion.
 func TestJiraEndToEnd(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
@@ -575,17 +575,18 @@ func TestJiraEndToEnd(t *testing.T) {
 	// search answers <dir>/<parent key>.json; every call is logged to <dir>/argv.
 	dir := t.TempDir()
 	script := `#!/bin/sh
+shift 4
 echo "$*" >> ` + dir + `/argv
-case "$5" in "key = "*) k=${5#key = }; echo "[{\"key\":\"${k%% *}\"}]"; exit 0;; esac
-case "$3 $4" in "transition "*|"comment update") exit 0;; "comment create") echo '{"id":"c1"}'; exit 0;; esac
+case "$5" in "key = "*) k=${5#key = }; echo "{\"data\":{\"issues\":[{\"key\":\"${k%% *}\"}]}}"; exit 0;; esac
+case "$3 $4" in "transition "*|"comment update") exit 0;; "comment create") echo '{"data":{"id":"c1"}}'; exit 0;; esac
 k=${5#parent = }; k=${k%% *}
-cat ` + dir + `/$k.json 2>/dev/null || echo '[]'
+echo '{"data":{"issues":'; cat ` + dir + `/$k.json 2>/dev/null || echo '[]'; echo '}}'
 `
-	os.WriteFile(filepath.Join(dir, "acli"), []byte(script), 0o755)
+	os.WriteFile(filepath.Join(dir, "twg"), []byte(script), 0o755)
 	os.WriteFile(filepath.Join(dir, "OS-1.json"), []byte(`[
-{"key":"OS-10","fields":{"summary":"Ten","labels":["repo:`+names[1]+`"]}},
-{"key":"OS-11","fields":{"summary":"Eleven","labels":[]}}]`), 0o644)
-	os.WriteFile(filepath.Join(dir, "OS-10.json"), []byte(`[{"key":"OS-100","fields":{"summary":"Sub","labels":[]}}]`), 0o644)
+{"key":"OS-10","summary":"Ten","labels":["repo:`+names[1]+`"]},
+{"key":"OS-11","summary":"Eleven","labels":[]}]`), 0o644)
+	os.WriteFile(filepath.Join(dir, "OS-10.json"), []byte(`[{"key":"OS-100","summary":"Sub","labels":[]}]`), 0o644)
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	argv := func() string { b, _ := os.ReadFile(filepath.Join(dir, "argv")); return string(b) }
 
@@ -606,16 +607,16 @@ cat ` + dir + `/$k.json 2>/dev/null || echo '[]'
 	}
 
 	cv(t, home, "task", "move", "CV-1A", "todo")
-	if !strings.Contains(argv(), "transition --key OS-10 --status To Do --yes") {
+	if !strings.Contains(argv(), "transition --id OS-10 --transition-id To Do") {
 		t.Fatalf("no write-back:\n%s", argv())
 	}
-	if strings.Contains(argv(), "--key OS-1 ") && strings.Contains(argv(), "--status Done") {
+	if strings.Contains(argv(), "--id OS-1 ") && strings.Contains(argv(), "--transition-id Done") {
 		t.Fatal("epic completed early")
 	}
 	for _, k := range []string{"CV-1A", "CV-1A1", "CV-1B"} {
 		cv(t, home, "task", "move", k, "cancelled") // done needs a run; cancelled also counts as finished
 	}
-	if !strings.Contains(argv(), "transition --key OS-1 --status Done --yes") {
+	if !strings.Contains(argv(), "transition --id OS-1 --transition-id Done") {
 		t.Fatalf("epic not completed:\n%s", argv())
 	}
 	if s := cv(t, home, "jira", "source", "CV-1"); !strings.Contains(s, "done=true") {

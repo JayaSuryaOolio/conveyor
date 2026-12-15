@@ -381,7 +381,7 @@ conveyor review-webhook [--status|--stop]      # opt-in review-webhooks connecto
 conveyor config list [--reveal] | get <key> [--reveal] | set <key> <value>
 conveyor state export [file] | import <file> [--repo A=name ...] | backup [--keep N]
 conveyor --home <empty dir> mock seed          # mock repos, tasks, settings, connectors, automations (fixtures: internal/core/mock.go)
-conveyor import jira --jql "..." --repo a      # needs acli: install it from the Connectors page (Templates) after `brew install acli` and `acli jira auth login`
+conveyor import jira --jql "..." --repo a      # needs twg on PATH, logged in (`twg login`); uses `twg jira workitem query`
 conveyor jira source EPIC [--key PROJ-1 --repo R --interval SEC --status-map JSON | --clear]   # attach/show/detach a Jira epic as the epic's source
 conveyor jira sync EPIC                  # pull now; the dispatcher (app or `conveyor daemon`) also polls every source per its interval (default 300s)
 conveyor daemon                                # run the dispatcher in the foreground

@@ -11,22 +11,23 @@ import (
 	"github.com/JayaSuryaOolio/conveyor/internal/store"
 )
 
-// fakeAcli puts an acli on PATH that logs each jql to <dir>/argv and answers with <dir>/<parent key>.json.
-// A file named "fail" makes it exit 1 like an unauthenticated acli; keys listed in <dir>/mine are assigned to the user.
-func fakeAcli(t *testing.T) string {
+// fakeTwg puts a twg on PATH that logs each jql to <dir>/argv and answers with <dir>/<parent key>.json.
+// A file named "fail" makes it exit 1 like an unauthenticated twg; keys listed in <dir>/mine are assigned to the user.
+func fakeTwg(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	script := `#!/bin/sh
+shift 4 # --mode user -o json
 echo "$5" >> ` + dir + `/argv
 [ -f ` + dir + `/fail ] && { echo "not logged in" >&2; exit 1; }
 case "$5" in "key = "*"assignee = currentUser()")
 k=${5#key = }; k=${k%% *}
-grep -qx "$k" ` + dir + `/mine 2>/dev/null && echo "[{\"key\":\"$k\"}]" || echo '[]'; exit 0;;
+grep -qx "$k" ` + dir + `/mine 2>/dev/null && echo "{\"data\":{\"issues\":[{\"key\":\"$k\"}]}}" || echo '{"data":{"issues":[]}}'; exit 0;;
 esac
 k=${5#parent = }; k=${k%% *}
-cat ` + dir + `/$k.json 2>/dev/null || echo '[]'
+echo '{"data":{"issues":'; cat ` + dir + `/$k.json 2>/dev/null || echo '[]'; echo '}}'
 `
-	os.WriteFile(filepath.Join(dir, "acli"), []byte(script), 0o755)
+	os.WriteFile(filepath.Join(dir, "twg"), []byte(script), 0o755)
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	return dir
 }
@@ -78,13 +79,13 @@ func hasLabel(tk store.Task, l string) bool {
 }
 
 func TestPull(t *testing.T) {
-	dir := fakeAcli(t)
+	dir := fakeTwg(t)
 	svc, epic := pullEnv(t, "a")
 	respond(t, dir, "OS-1", `[
-{"key":"OS-10","fields":{"summary":"Ten","labels":["repo:b"]}},
-{"key":"OS-11","fields":{"summary":"Eleven","labels":[]}},
-{"key":"OS-12","fields":{"summary":"Twelve","labels":["repo:nope"]}}]`)
-	respond(t, dir, "OS-10", `[{"key":"OS-100","fields":{"summary":"Sub","labels":[]}}]`)
+{"key":"OS-10","summary":"Ten","labels":["repo:b"]},
+{"key":"OS-11","summary":"Eleven","labels":[]},
+{"key":"OS-12","summary":"Twelve","labels":["repo:nope"]}]`)
+	respond(t, dir, "OS-10", `[{"key":"OS-100","summary":"Sub","labels":[]}]`)
 
 	keys, err := Pull(context.Background(), svc, epic.Key)
 	if err != nil || len(keys) != 4 {
@@ -110,8 +111,8 @@ func TestPull(t *testing.T) {
 
 	// Re-pull: nothing new; a not-started task takes the Jira edit, a running one does not.
 	respond(t, dir, "OS-1", `[
-{"key":"OS-10","fields":{"summary":"Ten renamed","description":"new body","labels":["repo:b"]}},
-{"key":"OS-11","fields":{"summary":"Eleven renamed","labels":[]}}]`)
+{"key":"OS-10","summary":"Ten renamed","description":"new body","labels":["repo:b"]},
+{"key":"OS-11","summary":"Eleven renamed","labels":[]}]`)
 	svc.DB.Exec(`UPDATE tasks SET status='running' WHERE external_key='OS-10'`)
 	if keys, err = Pull(context.Background(), svc, epic.Key); err != nil || len(keys) != 0 {
 		t.Fatalf("re-pull: %v %v", keys, err)
@@ -133,9 +134,9 @@ func TestPull(t *testing.T) {
 }
 
 func TestPullFlagsTaskWithoutRepo(t *testing.T) {
-	dir := fakeAcli(t)
+	dir := fakeTwg(t)
 	svc, epic := pullEnv(t, "")
-	respond(t, dir, "OS-1", `[{"key":"OS-10","fields":{"summary":"Ten","labels":[]}}]`)
+	respond(t, dir, "OS-1", `[{"key":"OS-10","summary":"Ten","labels":[]}]`)
 	if _, err := Pull(context.Background(), svc, epic.Key); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +146,7 @@ func TestPullFlagsTaskWithoutRepo(t *testing.T) {
 }
 
 func TestPullErrors(t *testing.T) {
-	dir := fakeAcli(t)
+	dir := fakeTwg(t)
 	svc, epic := pullEnv(t, "a")
 	os.WriteFile(filepath.Join(dir, "fail"), nil, 0o644)
 	if _, err := Pull(context.Background(), svc, epic.Key); err == nil || !strings.Contains(err.Error(), "not logged in") {
@@ -156,11 +157,11 @@ func TestPullErrors(t *testing.T) {
 		t.Fatalf("%+v", src)
 	}
 
-	t.Setenv("PATH", t.TempDir()) // no acli at all
-	if _, err := Pull(context.Background(), svc, epic.Key); err == nil || !strings.Contains(err.Error(), "acli not found") {
+	t.Setenv("PATH", t.TempDir()) // no twg at all
+	if _, err := Pull(context.Background(), svc, epic.Key); err == nil || !strings.Contains(err.Error(), "twg not found") {
 		t.Fatalf("missing: %v", err)
 	}
-	if src, _ = store.GetJiraSource(svc.DB, epic.ID); !strings.Contains(src.LastError, "acli not found") {
+	if src, _ = store.GetJiraSource(svc.DB, epic.ID); !strings.Contains(src.LastError, "twg not found") {
 		t.Fatalf("%+v", src)
 	}
 }

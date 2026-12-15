@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -91,15 +92,15 @@ func writeBack(ctx context.Context, svc *core.Service, id int64) (epicID int64, 
 	if body := commentBody(t); body != "" && body != st.Comment {
 		if st.CommentID == "" {
 			var out []byte
-			if out, err = acli(ctx, "jira", "workitem", "comment", "create", "--key", key, "--body", body, "--json"); err == nil {
-				var c struct{ ID json.RawMessage }
-				if err = json.Unmarshal(out, &c); err == nil && len(c.ID) > 0 {
-					st.CommentID, st.Comment = strings.Trim(string(c.ID), `"`), body
+			if out, err = twg(ctx, "jira", "workitem", "comment", "create", "--issue-id", key, "--body", body, "--body-format", "plain"); err == nil {
+				var c struct{ Data any }
+				if err = json.Unmarshal(out, &c); err == nil && findID(c.Data) != "" {
+					st.CommentID, st.Comment = findID(c.Data), body
 				} else {
 					err = fmt.Errorf("parse comment id: %v", err)
 				}
 			}
-		} else if _, err = acli(ctx, "jira", "workitem", "comment", "update", "--key", key, "--id", st.CommentID, "--body", body); err == nil {
+		} else if _, err = twg(ctx, "jira", "workitem", "comment", "update", "--issue-id", key, "--id", st.CommentID, "--body", body, "--body-format", "plain"); err == nil {
 			st.Comment = body
 		}
 		if err != nil {
@@ -112,8 +113,27 @@ func writeBack(ctx context.Context, svc *core.Service, id int64) (epicID int64, 
 	return src.EpicID, t.Status == store.StatusDone || t.Status == store.StatusCancelled
 }
 
+// findID returns the first "id" (string or number) found in v, depth first, whatever wrapper twg puts around the comment.
+func findID(v any) string {
+	switch x := v.(type) {
+	case map[string]any:
+		switch id := x["id"].(type) {
+		case string:
+			return id
+		case float64:
+			return strconv.FormatFloat(id, 'f', -1, 64)
+		}
+		for _, c := range x {
+			if id := findID(c); id != "" {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
 func transition(ctx context.Context, key, status string) error {
-	_, err := acli(ctx, "jira", "workitem", "transition", "--key", key, "--status", status, "--yes")
+	_, err := twg(ctx, "jira", "workitem", "transition", "--id", key, "--transition-id", status)
 	return err
 }
 
