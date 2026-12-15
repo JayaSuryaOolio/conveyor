@@ -495,6 +495,9 @@ func (a *App) SetTaskSkills(key string, skills []string) error {
 	return a.svc.SetTaskSkills(key, skills)
 }
 
+// RetryHeld is the thread's button on a "Not started" comment: start the task again, with unstack after dropping its stack label.
+func (a *App) RetryHeld(key string, unstack bool) error { return a.svc.RetryHeld(key, unstack) }
+
 // AddComment posts a human comment; after ("", "ask" or "note") applies once a PR of the task is merged.
 func (a *App) AddComment(key, body, after string) error {
 	_, err := a.svc.AddComment(key, store.AuthorHuman, body, core.AfterMerge(after))

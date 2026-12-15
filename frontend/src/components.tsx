@@ -276,21 +276,33 @@ function QueuedBadge({m, queue, onSendNow}: {m: store.Comment; queue?: ui.QueueS
 
 /** One comment in the thread. */
 // onSendNow: refactor idea: Message owns modal state; if more confirm dialogs appear, adopt @mantine/modals' openConfirmModal.
-export function Message({m, onEdit, onSendNow, queue}: {m: store.Comment; onEdit?: () => void; onSendNow?: () => void; queue?: ui.QueueStatus}) {
+/** A system comment from a failed stack rebuild ("Not started"): the source is held:<kind>. */
+const isHeld = (m: store.Comment) => m.author === 'system' && !!m.source?.startsWith('held:')
+
+/** onHeld: the comment is the newest in the thread and the task still waits on it, so its fixes are offered (unstack drops the stack label first). */
+export function Message({m, onEdit, onSendNow, queue, onHeld}: {m: store.Comment; onEdit?: () => void; onSendNow?: () => void; queue?: ui.QueueStatus; onHeld?: (unstack: boolean) => void}) {
     const [asking, setAsking] = useState(false)
     const [ver, setVer] = useState<number | null>(null) // not persisted: null shows the current body
     const old = ver === null ? undefined : m.edits?.[ver]
     return (
-        <Paper withBorder p="sm" radius="md" style={old ? {borderStyle: 'dashed'} : undefined} bg={m.author === 'human' ? 'var(--mantine-color-default-hover)' : undefined}>
+        <Paper withBorder p="sm" radius="md" style={old ? {borderStyle: 'dashed'} : isHeld(m) ? {borderColor: 'var(--mantine-color-orange-6)', borderWidth: 2} : undefined} bg={m.author === 'human' ? 'var(--mantine-color-default-hover)' : undefined}>
             <Group gap="xs" style={{marginBottom: 4}}>
                 <Text size="xs" weight={600}>{m.source?.startsWith('task:') ? `from ${m.source.slice(5)}` : <>{m.author}{m.source ? ` (via ${m.source})` : ''}</>}</Text>
                 <Time iso={m.created_at}/>
+                {isHeld(m) && <Badge color="orange" size="xs">Not started</Badge>}
                 {onEdit && <QueuedBadge m={m} queue={queue} onSendNow={onSendNow && (() => setAsking(true))}/>}
                 {onEdit && <Tooltip label="Move back to the editor"><ActionIcon variant="subtle" color="gray" size="xs" aria-label="Edit queued message" onClick={onEdit}><IconPencil size={12}/></ActionIcon></Tooltip>}
                 {!!m.edits?.length && <Edits edits={m.edits} i={ver} setI={setVer}/>}
             </Group>
             {old && <Text size="xs" tone="muted">Replaced <Time iso={old.at}/></Text>}
             <Markdown>{old ? old.body : m.body}</Markdown>
+            {onHeld && isHeld(m) && (
+                <Group gap="xs" style={{marginTop: 8}}>
+                    <Button size="xs" onClick={() => onHeld(false)}>Retry rebuild</Button>
+                    {/* hidden / dirty: the fix is in the worktree (the edits are carried across by themselves when they apply); unstacking would not help */}
+                    {!['hidden', 'dirty'].includes(m.source.slice(5)) && <Button size="xs" variant="secondary" onClick={() => onHeld(true)}>Remove stack label and start</Button>}
+                </Group>
+            )}
             <Modal opened={asking} onClose={() => setAsking(false)} title="Send now?">
                 <Text size="sm" style={{marginBottom: 12}}>Skip the wait and start the agent with this message now.</Text>
                 <Group justify="end">

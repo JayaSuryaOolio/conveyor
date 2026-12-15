@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -61,7 +62,7 @@ func StackBases(db *sql.DB, t store.Task) (map[int64][]string, error) {
 // rewritten after review or squash-merged) - are cherry-picked on top. A repo already on its bases is left
 // as it is. All or nothing: if any repo is dirty, mid-rebase or conflicts, every worktree stays on its
 // old commit and the error says why.
-func Restack(db *sql.DB, t store.Task) error {
+func Restack(db *sql.DB, t store.Task) (err error) {
 	if !Stacked(t) {
 		return nil
 	}
@@ -75,6 +76,14 @@ func Restack(db *sql.DB, t store.Task) error {
 	}
 	type built struct{ wt, branch, old string }
 	var done []built
+	var lifted []*hiddenEdits
+	defer func() { // after the branches moved (or were put back): the local-only edits go back on
+		for _, h := range lifted {
+			if perr := h.put(); perr != nil && err == nil {
+				err = perr
+			}
+		}
+	}()
 	restore := func() { // put every moved repo back on its branch at its old commit
 		for _, d := range done {
 			workspace.Git(d.wt, "checkout", "-q", "-B", d.branch, d.old)
@@ -99,9 +108,20 @@ func Restack(db *sql.DB, t store.Task) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", tr.RepoName, err)
 		}
+		h, err := liftHidden(*tr.WorktreePath, filepath.Join(filepath.Dir(*tr.WorktreePath), "hidden-edits-"+tr.RepoName+".patch"))
+		if err != nil {
+			restore()
+			return fmt.Errorf("%s: %w", tr.RepoName, err)
+		}
+		if h != nil {
+			lifted = append(lifted, h)
+		}
 		moved, err := rebuild(db, *tr.WorktreePath, tr, bases[tr.RepoID], all)
 		if moved {
 			done = append(done, built{*tr.WorktreePath, tr.Branch, old})
+		}
+		if err == nil && moved && h != nil {
+			err = h.check()
 		}
 		if err != nil {
 			restore()
@@ -184,13 +204,13 @@ func rebuild(db *sql.DB, wt string, tr store.TaskRepo, open, all []string) (move
 	for _, b := range tips[1:] {
 		if _, err := workspace.Git(wt, "merge", "-q", "--no-edit", b); err != nil {
 			workspace.Git(wt, "merge", "--abort")
-			return true, fmt.Errorf("merging blocker branches %s and %s conflicts", tips[0], b)
+			return true, &HoldError{Kind: HoldConflict, Msg: fmt.Sprintf("merging blocker branches %s and %s conflicts", tips[0], b)}
 		}
 	}
 	if len(own) > 0 {
 		if _, err := workspace.Git(wt, append([]string{"cherry-pick", "--empty=drop"}, own...)...); err != nil {
 			workspace.Git(wt, "cherry-pick", "--abort")
-			return true, fmt.Errorf("the task's commits conflict with %s (%s)", strings.Join(tips, " + "), strings.SplitN(err.Error(), "\n", 2)[0])
+			return true, &HoldError{Kind: HoldConflict, Msg: fmt.Sprintf("the task's commits conflict with %s (%s)", strings.Join(tips, " + "), strings.SplitN(err.Error(), "\n", 2)[0])}
 		}
 	}
 	return true, nil
@@ -214,6 +234,21 @@ func rebasing(wt string) bool {
 // lockfileCmd maps a regenerated lockfile to the command that writes it back.
 var lockfileCmd = map[string]string{"bun.lock": "bun install", "bun.lockb": "bun install", "package-lock.json": "npm install", "pnpm-lock.yaml": "pnpm install", "yarn.lock": "yarn install"}
 
+// HoldError is a Restack failure the dispatcher can turn into a held task with fixes to offer.
+type HoldError struct {
+	Kind  string // HoldDirty, HoldHidden or HoldConflict
+	Files []string
+	Msg   string
+}
+
+const (
+	HoldDirty    = "dirty"    // uncommitted changes in the worktree
+	HoldHidden   = "hidden"   // hidden local edits no longer apply on the rebuilt branch
+	HoldConflict = "conflict" // the task's commits or the blockers conflict
+)
+
+func (e *HoldError) Error() string { return e.Msg }
+
 // dirtyError names the dirty files (first 5) and, for regenerated lockfiles, offers to discard and regenerate them.
 func dirtyError(porcelain string) error {
 	lines := strings.Split(porcelain, "\n")
@@ -231,5 +266,113 @@ func dirtyError(porcelain string) error {
 	if len(cmds) > 0 {
 		msg += fmt.Sprintf(". Lockfiles are regenerated: reply yes and the agent can discard them (git checkout -- <file>), restack, then run `%s` to bring them back; or do it yourself and move the task to todo", strings.Join(cmds, "`, `"))
 	}
-	return errors.New(msg)
+	files := make([]string, 0, len(lines))
+	for _, l := range strings.Split(porcelain, "\n") {
+		_, path, _ := strings.Cut(strings.TrimSpace(l), " ")
+		files = append(files, strings.TrimSpace(path))
+	}
+	return &HoldError{Kind: HoldDirty, Files: files, Msg: msg}
+}
+
+// hiddenEdits is the diff of files flagged skip-worktree or assume-unchanged, set aside so a rebuild's
+// checkout does not trip over them (git status does not show them, checkout refuses to overwrite them).
+type hiddenEdits struct {
+	wt, patchFile string
+	files         []string
+	flags         map[string]string // file -> the update-index flags that hid it
+}
+
+// liftHidden sets aside every hidden file that differs from HEAD: the diff goes to patchFile, the flags
+// are cleared and the files restored. It returns nil when nothing is hidden or nothing differs.
+func liftHidden(wt, patchFile string) (*hiddenEdits, error) {
+	out, err := workspace.Git(wt, "ls-files", "-v")
+	if err != nil {
+		return nil, err
+	}
+	flags := map[string]string{}
+	var flagged []string
+	for _, l := range strings.Split(out, "\n") {
+		if len(l) < 3 || l[0] == 'H' || l[0] == 'M' || l[0] == 'R' || l[0] == 'C' || l[0] == 'K' || l[0] == '?' {
+			continue
+		}
+		f := l[2:]
+		fl := ""
+		if l[0] == 'S' || l[0] == 's' {
+			fl = "--skip-worktree"
+		}
+		if l[0] >= 'a' && l[0] <= 'z' {
+			fl += " --assume-unchanged"
+		}
+		flags[f] = strings.TrimSpace(fl)
+		flagged = append(flagged, f)
+	}
+	if len(flagged) == 0 {
+		return nil, nil
+	}
+	setFlags := func(files []string) error {
+		for _, f := range files {
+			if _, err := workspace.Git(wt, append([]string{"update-index"}, append(strings.Fields(flags[f]), f)...)...); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, o := range []string{"--no-skip-worktree", "--no-assume-unchanged"} { // one flag per call: git ignores the second when combined
+		if _, err := workspace.Git(wt, append([]string{"update-index", o}, flagged...)...); err != nil {
+			return nil, err
+		}
+	}
+	names, err := workspace.Git(wt, append([]string{"diff", "HEAD", "--name-only", "--"}, flagged...)...)
+	if err != nil || names == "" {
+		return nil, errors.Join(err, setFlags(flagged))
+	}
+	h := &hiddenEdits{wt: wt, patchFile: patchFile, files: strings.Split(names, "\n"), flags: flags}
+	patch, err := exec.Command("git", append([]string{"-C", wt, "diff", "HEAD", "--binary", "--"}, h.files...)...).Output()
+	if err == nil {
+		err = os.WriteFile(patchFile, patch, 0o644) // kept until the edits are back: they are never lost
+	}
+	if err == nil {
+		_, err = workspace.Git(wt, append([]string{"checkout", "HEAD", "--"}, h.files...)...)
+	}
+	if err != nil {
+		return nil, errors.Join(err, setFlags(flagged))
+	}
+	// hidden files that match HEAD keep their flag (ponytail: a blocker's change to one of them is not refreshed in the worktree)
+	return h, setFlags(slices.DeleteFunc(slices.Clone(flagged), func(f string) bool { return slices.Contains(h.files, f) }))
+}
+
+// try applies the diff to the worktree (apply --3way: a blocker's change to other lines of the same file
+// is no conflict) and leaves the files staged-clean. On failure the files are back as HEAD has them.
+func (h *hiddenEdits) try() error {
+	_, err := workspace.Git(h.wt, "apply", "--3way", h.patchFile)
+	if err == nil {
+		_, err = workspace.Git(h.wt, append([]string{"reset", "-q", "--"}, h.files...)...) // 3way stages the result
+	}
+	if err != nil {
+		workspace.Git(h.wt, append([]string{"reset", "-q", "--"}, h.files...)...)
+		workspace.Git(h.wt, append([]string{"checkout", "HEAD", "--"}, h.files...)...)
+	}
+	return err
+}
+
+// check reports a HoldError when the diff does not apply on the worktree's current commit; the worktree is left clean.
+func (h *hiddenEdits) check() error {
+	if err := h.try(); err != nil {
+		return &HoldError{Kind: HoldHidden, Files: h.files, Msg: fmt.Sprintf("your hidden local edits (skip-worktree or assume-unchanged) to %s no longer apply on the rebuilt branch; they are saved as %s", strings.Join(h.files, ", "), h.patchFile)}
+	}
+	_, err := workspace.Git(h.wt, append([]string{"checkout", "HEAD", "--"}, h.files...)...)
+	return err
+}
+
+// put re-applies the diff and sets the same flags again. On failure the patch file stays.
+func (h *hiddenEdits) put() error {
+	if err := h.try(); err != nil {
+		return &HoldError{Kind: HoldHidden, Files: h.files, Msg: fmt.Sprintf("could not put your hidden local edits to %s back (%v); they are saved as %s (git apply it, then git update-index --skip-worktree)", strings.Join(h.files, ", "), err, h.patchFile)}
+	}
+	for _, f := range h.files {
+		if _, err := workspace.Git(h.wt, append([]string{"update-index"}, append(strings.Fields(h.flags[f]), f)...)...); err != nil {
+			return err
+		}
+	}
+	return os.Remove(h.patchFile)
 }

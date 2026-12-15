@@ -16,6 +16,10 @@ const SourceTask = "task:"
 // task's last run was also a PR review run.
 const SourcePRReview = "pr-review"
 
+// SourceHeld prefixes the source of the system comment that says why a task was not started ("held:conflict");
+// the thread offers buttons by what follows it (see Service.RetryHeld).
+const SourceHeld = "held:"
+
 // MaxReplyRequests caps the --reply messages between two tasks (either direction) since the last human
 // comment on either, so two agents cannot keep each other busy without a human seeing it.
 const MaxReplyRequests = 3
