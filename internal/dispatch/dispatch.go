@@ -611,9 +611,10 @@ func (d *Dispatcher) missingSkills(t store.Task) []string {
 // errHeld is start's error when it parked the task in needs_you with a system comment instead of launching.
 var errHeld = errors.New("held")
 
-// hold parks the task in needs_you with note as a system comment.
-func (d *Dispatcher) hold(t store.Task, note string) error {
-	if _, err := store.AddComment(d.Svc.DB, store.Comment{TaskID: t.ID, Author: store.AuthorSystem, Body: note}); err != nil {
+// hold parks the task in needs_you with note as a system comment. kind (a harness.Hold* value, or "other") goes
+// in the comment's source so the thread can offer the fixes that fit (core.SourceHeld).
+func (d *Dispatcher) hold(t store.Task, note, kind string) error {
+	if _, err := store.AddComment(d.Svc.DB, store.Comment{TaskID: t.ID, Author: store.AuthorSystem, Source: core.SourceHeld + kind, Body: note}); err != nil {
 		return err
 	}
 	if _, err := store.UpdateTaskStatus(d.Svc.DB, t.ID, store.StatusNeedsYou, store.ActorSystem); err != nil {
@@ -629,8 +630,15 @@ func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.C
 		return store.Run{}, err
 	}
 	if err := harness.Restack(d.Svc.DB, task); err != nil {
-		return store.Run{}, d.hold(task, "Not started: the stack label needs this task's branch rebuilt on its blockers' branches, and that failed, so every worktree was left as it was. "+
-			strings.TrimSuffix(strings.SplitN(err.Error(), "\n", 2)[0], ".")+". Fix it, or remove the stack label, then move the task to todo.")
+		kind := "other"
+		if he := (*harness.HoldError)(nil); errors.As(err, &he) {
+			kind = he.Kind
+		}
+		msg := err.Error() // the whole error: git names the files after its first line
+		if len(msg) > 1500 {
+			msg = msg[:1500] + "..."
+		}
+		return store.Run{}, d.hold(task, "Not started: the stack label needs this task's branch rebuilt on its blockers' branches, and that failed, so every worktree was left as it was.\n\n```\n"+msg+"\n```\n\nFix it and press Retry, or remove the stack label. A comment here also retries.", kind)
 	}
 	bgRunner := d.runnerForTask(task)
 	settings, err := bgRunner.WriteSettings(d.Svc.Home, d.Svc.Bin)

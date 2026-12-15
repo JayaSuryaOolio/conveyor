@@ -187,11 +187,12 @@ func (b *bridge) wanted() map[string]bool {
 	return m
 }
 
-// lastAgentComment returns the agent's newest comment on a task, or "".
+// lastAgentComment returns the newest comment on a task that explains its status: the agent's, or the
+// system's "Not started" (without it the needs_you notification of a held task carries a stale or empty text).
 func (b *bridge) lastAgentComment(taskID int64) string {
 	cs, _ := store.ListComments(b.svc.DB, taskID)
 	for i := len(cs) - 1; i >= 0; i-- {
-		if cs[i].Author == store.AuthorAgent {
+		if cs[i].Author == store.AuthorAgent || strings.HasPrefix(cs[i].Source, core.SourceHeld) {
 			return cs[i].Body
 		}
 	}

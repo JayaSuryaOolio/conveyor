@@ -223,6 +223,29 @@ func TestStackedTaskStartsOnBlockerInReview(t *testing.T) {
 	if got := e.get(t, held.ID).Status; got != store.StatusNeedsYou || len(cs) == 0 || !strings.Contains(cs[len(cs)-1].Body, "does not exist") {
 		t.Fatalf("held task: status %s, comments %+v", got, cs)
 	}
+	if !strings.HasPrefix(cs[len(cs)-1].Source, core.SourceHeld) {
+		t.Fatalf("held comment source %q", cs[len(cs)-1].Source)
+	}
+
+	// A human comment on the held task requeues it and a start is attempted again (held again: the cause is still there).
+	if _, err := e.d.Svc.AddComment(held.Key, store.AuthorHuman, "fixed it, try again", core.FollowUp); err != nil {
+		t.Fatal(err)
+	}
+	e.now = time.Now().Add(time.Minute)
+	e.tick(t)
+	cs2, _ := store.ListComments(e.db, held.ID)
+	if last := cs2[len(cs2)-1]; last.Author != store.AuthorSystem || !strings.HasPrefix(last.Source, core.SourceHeld) || e.get(t, held.ID).Status != store.StatusNeedsYou {
+		t.Fatalf("no second start attempt after a human comment: %+v", cs2)
+	}
+	// The blocker is merged meanwhile; "Retry rebuild" runs on the next tick, no debounce wait.
+	e.db.Exec(`UPDATE tasks SET status=? WHERE id=?`, store.StatusDone, ghost.ID)
+	if err := e.d.Svc.RetryHeld(held.Key, false); err != nil {
+		t.Fatal(err)
+	}
+	e.tick(t)
+	if got := e.get(t, held.ID).Status; got != store.StatusRunning {
+		t.Fatalf("after Retry: %s", got)
+	}
 }
 
 // Backlog is parked: clearing blockers never starts it. Only todo tasks auto-start (TestBlockedTaskWaits).

@@ -499,3 +499,24 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+// RetryHeld starts a task held by a failed stack rebuild again, as a human comment does: it rebuilds, then
+// runs. With unstack the stack label is dropped first, so the task starts on the default branch.
+func (s *Service) RetryHeld(key string, unstack bool) error {
+	t, err := store.GetTaskByKey(s.DB, key)
+	if err != nil {
+		return err
+	}
+	body := "Retry rebuild"
+	if unstack {
+		if err := store.RemoveLabel(s.DB, t.ID, store.LabelStack); err != nil {
+			return err
+		}
+		body = "Removed the stack label; start without rebuilding"
+	}
+	if _, err = s.AddComment(key, store.AuthorHuman, body, FollowUp); err != nil {
+		return err
+	}
+	_, err = store.SendQueuedNow(s.DB, t.ID) // the button means now, not after the comment debounce
+	return err
+}

@@ -1,9 +1,11 @@
 package harness
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,5 +156,81 @@ func TestDirtyError(t *testing.T) {
 	}
 	if e := dirtyError("M main.go").Error(); strings.Contains(e, "reply yes") {
 		t.Errorf("offered discard for non-lockfile: %s", e)
+	}
+}
+
+// A file flagged skip-worktree with local edits that the blocker also changed must not stop the rebuild:
+// the edit is carried across when it applies, and kept (rebuild undone, task held) when it does not.
+func TestStackHiddenEdits(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "c.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	wt := clone(t, "scratch")
+	repo, _ := store.AddRepo(db, store.Repo{Name: "r", Path: wt, DefaultBranch: "main"})
+	write := func(dir, file, body string) { os.WriteFile(filepath.Join(dir, file), []byte(body), 0o644) }
+	read := func(dir, file string) string { b, _ := os.ReadFile(filepath.Join(dir, file)); return string(b) }
+	commit := func(dir, file, body string) {
+		write(dir, file, body)
+		git(t, dir, "add", "-A")
+		git(t, dir, "commit", "-qm", file)
+	}
+	git(t, wt, "checkout", "-q", "main")
+	commit(wt, "h.txt", "1\n2\n3\n")
+	git(t, wt, "push", "-q", "origin", "main")
+	newTask := func(slug string) store.Task {
+		tk, err := store.CreateTask(db, store.Task{Title: slug, Status: store.StatusTodo}, []store.TaskRepo{{RepoID: repo.ID, IsPrimary: true, Branch: slug}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tk
+	}
+	a, b := newTask("a"), newTask("b")
+	bWT := filepath.Join(t.TempDir(), "b")
+	aBr, bBr := a.Repos[0].Branch, b.Repos[0].Branch
+	git(t, wt, "checkout", "-q", "-b", aBr, "main")
+	commit(wt, "h.txt", "A1\n2\n3\n")
+	git(t, wt, "worktree", "add", "-q", "-b", bBr, bWT, "origin/main")
+	commit(bWT, "b.txt", "b")
+	write(bWT, "h.txt", "1\n2\nlocal3\n")
+	git(t, bWT, "update-index", "--skip-worktree", "h.txt")
+	store.AddLink(db, a.ID, b.ID, store.LinkBlocks)
+	store.AddLabel(db, b.ID, store.LabelStack)
+	db.Exec(`UPDATE tasks SET status=? WHERE id=?`, store.StatusReview, a.ID)
+	task := func() store.Task { tk, _ := store.GetTask(db, b.ID); tk.Repos[0].WorktreePath = &bWT; return tk }
+	flagged := func() bool {
+		out, _ := exec.Command("git", "-C", bWT, "ls-files", "-v", "h.txt").Output()
+		return strings.HasPrefix(string(out), "S")
+	}
+
+	// the edit and the blocker touch different lines: it comes along
+	if err := Restack(db, task()); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(bWT, "h.txt"); got != "A1\n2\nlocal3\n" || !flagged() {
+		t.Fatalf("clean apply: %q flagged=%v", got, flagged())
+	}
+
+	// the blocker now changes the same line: nothing moves, the edit and its flag stay, the error names the file
+	before, _ := exec.Command("git", "-C", bWT, "rev-parse", "HEAD").Output()
+	commit(wt, "h.txt", "A1\n2\nA3\n")
+	err = Restack(db, task())
+	var he *HoldError
+	after, _ := exec.Command("git", "-C", bWT, "rev-parse", "HEAD").Output()
+	if !errors.As(err, &he) || he.Kind != HoldHidden || !slices.Contains(he.Files, "h.txt") || string(before) != string(after) {
+		t.Fatalf("conflicting apply: %v", err)
+	}
+	if got := read(bWT, "h.txt"); got != "A1\n2\nlocal3\n" || !flagged() {
+		t.Fatalf("edit lost: %q flagged=%v", got, flagged())
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(bWT), "hidden-edits-r.patch")); err == nil {
+		t.Fatal("patch file left behind after a successful put-back")
+	}
+
+	// an ordinary dirty file still refuses, as a HoldDirty
+	write(bWT, "b.txt", "edited")
+	if err := Restack(db, task()); !errors.As(err, &he) || he.Kind != HoldDirty {
+		t.Fatalf("dirty: %v", err)
 	}
 }
