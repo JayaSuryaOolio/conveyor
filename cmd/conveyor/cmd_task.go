@@ -157,6 +157,7 @@ func taskNew(s *core.Service, args []string) error {
 	agent := fs.String("agent", "", "Claude subagent name (see conveyor agent list; sub-tasks default to the parent's)")
 	runner := fs.String("runner", "", "runner override (claude, agy; default: from conveyor settings)")
 	parent := fs.String("parent", "", "parent task key (the new task becomes its sub-task, e.g. CV-1A)")
+	stack := fs.Bool("stack", false, "start on the parent's unmerged branch (adds the stack label and a parent-blocks-child link; needs --parent)")
 	prio := fs.Int("priority", 0, "priority (higher first)")
 	epic := fs.Bool("epic", false, "make the task an epic root (labels epic and epic:<name>)")
 	epicName := fs.String("epic-name", "", "epic name, unique among open epics (default: the lower-cased key)")
@@ -184,7 +185,7 @@ func taskNew(s *core.Service, args []string) error {
 	})
 	t, err := s.CreateTask(core.NewTaskInput{
 		Title: pos[0], Description: d, Repos: splitCSV(*repos), Primary: *primary, Start: *todo,
-		Model: *model, Agent: *agent, Runner: *runner, RunnerSet: runnerSet, ParentKey: *parent, Priority: *prio, CreatedBy: createdBy(*parent),
+		Model: *model, Agent: *agent, Runner: *runner, RunnerSet: runnerSet, ParentKey: *parent, Stack: *stack, Priority: *prio, CreatedBy: createdBy(*parent),
 		Epic: *epic || *epicName != "", EpicName: *epicName,
 	})
 	if err != nil {

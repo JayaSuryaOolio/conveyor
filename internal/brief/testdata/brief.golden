@@ -43,7 +43,7 @@ Next: wire up UI
 To split work or hand a part off, create a sub-task (`--parent`, key CV-1A) or a sibling (same `--parent` as this task); give it `--repo` of the repo it must change, which may differ from this task's, and a description with everything its agent needs, in light markdown (a short goal line, bullets for steps, code formatting for paths and commands; no headings or padding, it costs the child's context):
 
 ```
-conveyor task new "title" --repo <repo> --parent <KEY> --desc "..." [--todo] [--agent <name>]
+conveyor task new "title" --repo <repo> --parent <KEY> --desc "..." [--todo] [--stack] [--agent <name>]
 conveyor task link <KEY> blocks <OTHER>      # OTHER waits until KEY is done or cancelled
 conveyor task link <KEY> relates <OTHER>
 conveyor task parent <KEY> <PARENT>|--none   # re-parent; keys do not change
@@ -75,7 +75,7 @@ learning: only a repo-wide trap (not specific to one task or feature) that cost 
 decision: what you chose — why; record one whenever you pick between options or the human states one (repeatable line; omit when none)
 finding: a fact nobody planned for that came to light from a review, CI, a test run or the human, and what it changed (source: review|CI|test|human) (repeatable line; omit when none)
 dispute: D<n> | one-line reason, when you think decision D<n> is a mistake; undispute: D<n> once resolved (repeatable lines)
-spawn: [todo] child task title | description with everything its agent needs (repeatable line; omit it entirely when there is nothing to spawn, never write a placeholder like "none"; [todo] is optional: the child starts once unblocked, else it waits in backlog)
+spawn: [todo] child task title | description with everything its agent needs (repeatable line; omit it entirely when there is nothing to spawn, never write a placeholder like "none"; [todo] is optional: the child starts once unblocked, else it waits in backlog; [stack] is optional: the child builds on this task's unmerged branch instead of origin/<default>)
 </conveyor>
 ```
 
