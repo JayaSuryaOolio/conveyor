@@ -366,10 +366,9 @@ var kindRules = map[string]string{
 // labelLines writes the Labels line and what the epic labels tell the agent:
 // its epic and stage, the rule for its kind and the skills to load.
 func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
-	if len(task.Labels) == 0 {
-		return nil
+	if len(task.Labels) > 0 {
+		fmt.Fprintf(b, "Labels: %s\n", strings.Join(task.Labels, ", "))
 	}
-	fmt.Fprintf(b, "Labels: %s\n", strings.Join(task.Labels, ", "))
 	if name := store.EpicName(task); name != "" {
 		root, err := store.EpicRoot(db, task)
 		if err != nil {
@@ -395,14 +394,25 @@ func labelLines(b *strings.Builder, db *sql.DB, task store.Task) error {
 	if p := playbook.Of(task.Labels); p != playbook.Default {
 		fmt.Fprintf(b, "Playbook %s: load the epic skill and follow its planners/%s.md.\n", p, p)
 	}
+	// Repo defaults first (setting repo_skills:<repo>, comma list), then skill: labels; no duplicates.
 	var skills []string
-	for _, l := range task.Labels {
-		if s, ok := strings.CutPrefix(l, "skill:"); ok && s != "" {
+	add := func(s string) {
+		if s = strings.TrimSpace(s); s != "" && !slices.Contains(skills, s) {
 			skills = append(skills, s)
 		}
 	}
+	for _, r := range task.Repos {
+		for _, s := range strings.Split(store.GetSetting(db, "repo_skills:"+r.RepoName), ",") {
+			add(s)
+		}
+	}
+	for _, l := range task.Labels {
+		if s, ok := strings.CutPrefix(l, "skill:"); ok {
+			add(s)
+		}
+	}
 	if len(skills) > 0 {
-		fmt.Fprintf(b, "Load these skills before starting: %s.\n", strings.Join(skills, ", "))
+		fmt.Fprintf(b, "Load these skills before starting: %s. Before `status: done`, confirm each got a Skill tool call and say so in your summary.\n", strings.Join(skills, ", "))
 	}
 	if slices.Contains(task.Labels, "test:browser") {
 		b.WriteString(browserRule)
