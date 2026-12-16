@@ -380,3 +380,26 @@ func TestHistoryKeepsErrorAfterLongSummary(t *testing.T) {
 		t.Fatalf("error dropped:\n%s", b.String())
 	}
 }
+
+func TestRepoDefaultSkills(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "c.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tk := store.Task{Key: "CV-4", Title: "T", Repos: []store.TaskRepo{{RepoName: "accounts"}}}
+	got, _ := Build(db, tk)
+	if strings.Contains(got, "Load these skills") {
+		t.Fatalf("no skills configured, got a line:\n%s", got)
+	}
+	store.SetSetting(db, "repo_skills:accounts", "backend, ponytail,")
+	tk.Labels = []string{"skill:ponytail", "skill:tdd"}
+	got, _ = Build(db, tk)
+	if !strings.Contains(got, "Load these skills before starting: backend, ponytail, tdd. Before `status: done`, confirm each got a Skill tool call") {
+		t.Fatalf("merged line missing:\n%s", got)
+	}
+	tk.Labels = nil // repo defaults alone, no labels at all
+	if got, _ = Build(db, tk); !strings.Contains(got, "starting: backend, ponytail.") {
+		t.Fatalf("repo-only line missing:\n%s", got)
+	}
+}
