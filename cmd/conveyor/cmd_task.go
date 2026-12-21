@@ -198,9 +198,16 @@ func taskNew(s *core.Service, args []string) error {
 func taskList(s *core.Service, args []string) error {
 	fs := flag.NewFlagSet("task list", flag.ContinueOnError)
 	status := fs.String("status", "", "status filter, comma separated")
+	repo := fs.String("repo", "", "only tasks with this repo")
+	parent := fs.String("parent", "", "only sub-tasks of this task key")
+	recent := fs.Bool("recent", false, "most recently updated first")
+	limit := fs.Int("limit", 0, "show at most N tasks")
 	asJSON := fs.Bool("json", false, "JSON output")
 	if _, err := parseArgs(fs, args); err != nil {
 		return err
+	}
+	if *limit < 0 {
+		return fmt.Errorf("--limit must not be negative")
 	}
 	var sts []store.Status
 	for _, v := range splitCSV(*status) {
@@ -210,7 +217,7 @@ func taskList(s *core.Service, args []string) error {
 		}
 		sts = append(sts, st)
 	}
-	tasks, err := store.ListTasks(s.DB, sts...)
+	tasks, err := store.ListTasksFiltered(s.DB, store.TaskFilter{Statuses: sts, Repo: *repo, Parent: *parent, Recent: *recent, Limit: *limit})
 	if err != nil {
 		return err
 	}

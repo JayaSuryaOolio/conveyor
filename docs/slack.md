@@ -85,7 +85,9 @@ Only `slack_user_id` is DMed and obeyed; everyone else is ignored.
 Open the Conveyor DM. Type a plain message, no slash needed:
 - `help` - the guide (also on the app's Home tab)
 - `mute` / `unmute` - stop or resume task DMs (also on the Home tab)
-- `list` - tasks waiting on you
+- `list` - tasks waiting on you. Filters: `list status=running,todo repo=Accounts parent=CV-282 limit=10 recent`
+  (any mix; `repo` and `parent` match case-insensitively; with `status` set it lists those statuses,
+  otherwise needs_you and review; newest update first, 20 shown unless `limit=N`). The Home tab is also newest update first.
 - `show CV-12` (or just `CV-12`) - status, repos, PRs, last agent message
 - `CV-12 use the v2 API` - comment on CV-12 (requeues it)
 - `move CV-12 done` - todo | done | cancelled

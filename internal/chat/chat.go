@@ -62,7 +62,7 @@ type Row struct {
 // Board is the data behind a transport's home screen: open tasks, repos "new" can target, and
 // whether task notifications are muted.
 type Board struct {
-	Rows  []Row // needs_you, review, running, todo and failed tasks, in priority order
+	Rows  []Row // needs_you, review, running, todo and failed tasks, most recently updated first
 	Repos []string
 	Muted bool
 }
@@ -344,7 +344,7 @@ const Closed = "error: "
 
 // Help is the command guide shown for "help" and unknown commands; transports may reuse it.
 const Help = `*Conveyor commands* (send as a DM, or /conveyor …)
-• list — tasks waiting on you
+• list — tasks waiting on you; filter with status=running,todo repo=NAME parent=KEY limit=N recent (e.g. list status=running repo=Accounts parent=CV-282); newest update first
 • new [REPO] your comment — new backlog task from your comment and the message you forwarded to me just before (images included)
 • KEY your comment — comment on a task (e.g. CV-12 use the v2 API)
 • show KEY (or just KEY) — status, repos, PRs and the last agent message
@@ -445,11 +445,22 @@ func (b *bridge) command(text string) string {
 	case len(f) > 0 && (f[0] == "help" || f[0] == "?"):
 		return Help
 	case len(f) == 0 || f[0] == "list":
-		ts, err := store.ListTasks(b.svc.DB, store.StatusNeedsYou, store.StatusReview)
+		flt, err := parseListArgs(f[min(1, len(f)):])
+		if err != nil {
+			return "warning: " + err.Error()
+		}
+		filtered := flt.Statuses != nil || flt.Repo != "" || flt.Parent != ""
+		if flt.Statuses == nil {
+			flt.Statuses = []store.Status{store.StatusNeedsYou, store.StatusReview}
+		}
+		ts, err := store.ListTasksFiltered(b.svc.DB, flt)
 		if err != nil {
 			return err.Error()
 		}
 		if len(ts) == 0 {
+			if filtered {
+				return "No tasks match."
+			}
 			return "Nothing needs you."
 		}
 		var s []string
@@ -482,6 +493,43 @@ func (b *bridge) command(text string) string {
 	return Help
 }
 
+// ListLimit caps the tasks "list" shows when the sender gives no limit=N.
+const ListLimit = 20
+
+// parseListArgs reads the words after "list": status=a,b repo=NAME parent=KEY limit=N and
+// "recent" (accepted, results are always most recently updated first). No status leaves
+// Statuses nil so the caller picks its default.
+func parseListArgs(words []string) (store.TaskFilter, error) {
+	f := store.TaskFilter{Recent: true, Limit: ListLimit}
+	for _, w := range words {
+		k, v, _ := strings.Cut(w, "=")
+		switch k = strings.ToLower(k); {
+		case k == "recent" && v == "":
+		case k == "status" && v != "":
+			for _, n := range strings.Split(strings.ToLower(v), ",") {
+				if st := store.Status(n); st.Valid() {
+					f.Statuses = append(f.Statuses, st)
+				} else {
+					return f, fmt.Errorf("unknown status %q", n)
+				}
+			}
+		case k == "repo" && v != "":
+			f.Repo = v
+		case k == "parent" && v != "":
+			f.Parent = v
+		case k == "limit" && v != "":
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				return f, fmt.Errorf("limit must be a positive number, got %q", v)
+			}
+			f.Limit = n
+		default:
+			return f, fmt.Errorf("unknown filter %q (use status=, repo=, parent=, limit=, recent)", w)
+		}
+	}
+	return f, nil
+}
+
 // board lists the tasks a home screen shows.
 func (b *bridge) board() Board {
 	bd := Board{Muted: b.setting(mutedKey) == "on"}
@@ -490,7 +538,7 @@ func (b *bridge) board() Board {
 			bd.Repos = append(bd.Repos, r.Name)
 		}
 	}
-	ts, err := store.ListTasks(b.svc.DB, store.StatusNeedsYou, store.StatusReview, store.StatusRunning, store.StatusTodo, store.StatusFailed)
+	ts, err := store.ListTasksFiltered(b.svc.DB, store.TaskFilter{Recent: true, Statuses: []store.Status{store.StatusNeedsYou, store.StatusReview, store.StatusRunning, store.StatusTodo, store.StatusFailed}})
 	if err != nil {
 		b.logf("chat: board: %v", err)
 	}

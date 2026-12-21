@@ -70,6 +70,15 @@ func TestCLIFlow(t *testing.T) {
 	if err := json.Unmarshal([]byte(cv(t, home, "task", "list", "--json")), &tasks); err != nil || len(tasks) != 1 || tasks[0].Key != "CV-1" || tasks[0].Status != "todo" {
 		t.Fatalf("list: %v %+v", err, tasks)
 	}
+	for _, c := range []struct {
+		args []string
+		n    int
+	}{{[]string{"--repo", strings.ToUpper(name)}, 1}, {[]string{"--repo", "nope"}, 0}, {[]string{"--parent", "CV-1"}, 0}, {[]string{"--status", "todo", "--recent", "--limit", "1"}, 1}} {
+		var got []struct{ Key string }
+		if err := json.Unmarshal([]byte(cv(t, home, append([]string{"task", "list", "--json"}, c.args...)...)), &got); err != nil || len(got) != c.n {
+			t.Fatalf("list %v: %v %+v", c.args, err, got)
+		}
+	}
 	cv(t, home, "task", "comment", "CV-1", "hello")
 	if out := cv(t, home, "task", "show", "CV-1", "--thread"); !strings.Contains(out, "human: hello") {
 		t.Fatal(out)
