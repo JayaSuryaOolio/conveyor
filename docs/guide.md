@@ -32,7 +32,7 @@ The diagram does not yet show reviving a cancelled task (cancelled -> backlog / 
 - **backlog**: parked. Nothing runs.
 - **todo**: waiting for the dispatcher.
 - **running**: a session is working on it.
-- **needs_you**: the agent stopped without a final status block (it asked you something), or its session disappeared.
+- **needs_you**: the agent ended with `status: needs_you` (a question or an Approach), stopped without a status block, or its session disappeared.
 - **review**: the agent said it is done. If there is a PR, Conveyor watches it.
 
 Before a `status: done` run can finish, the Stop hook's completion gate checks each repo this run changed (HEAD moved since the previous run ended, or a dirty tree) is committed, pushed, has a PR (and a changeset where the repo uses them), that its `CLAUDE.md` was read, that the brief's skills were loaded and that tests ran after the last code edit. Failures go back to the agent as its next prompt, once. Details and the ranked list of further checks: `docs/harness-checks.md`.
@@ -67,7 +67,7 @@ The agent works in the worktree and ends its last message with a status block:
 
 ```
 <conveyor>
-status: done | failed
+status: done | failed | needs_you
 summary: one paragraph
 state: branch ..., PR #N, tests: pass|fail|not run
 next: what remains
@@ -346,7 +346,7 @@ Global flag: `conveyor [--home dir] <command>`. Running a command with no argume
 conveyor repo add <path> [--name n]       conveyor repo list | rm <name> | setup <name> [script|-] | check <name> [command|-]
 
 conveyor task new "<title>" --repo a[,b] [--primary r] [--desc t | --desc-file f]
-                  [--todo] [--model m] [--agent a] [--runner r] [--parent KEY] [--priority n]
+                  [--todo] [--model m] [--agent a] [--runner r] [--parent KEY [--stack]] [--priority n]
 conveyor task list [--status a,b]         conveyor task show KEY [--thread] [--runs]
 conveyor task comment KEY <text|-> [--ask|--note] [--as human|agent]   conveyor task move KEY <status> [--stop]
 conveyor task done KEY [--stop]           conveyor task cancel KEY
