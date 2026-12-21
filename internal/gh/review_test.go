@@ -380,3 +380,32 @@ func TestReviewCheckStoresChecksOnEpicFlow(t *testing.T) {
 		t.Errorf("flow pr %+v", prs)
 	}
 }
+
+// CV-288: a bot's positive reaction on the last agent reply counts as agreement and is sent on its own;
+// a human's reaction, a negative one, or a reaction on another comment does not.
+func TestReviewCheckBotReactionIsAgreement(t *testing.T) {
+	react := func(content, typ, login string) string {
+		return `"reactionGroups":[{"content":"` + content + `","reactors":{"nodes":[{"__typename":"` + typ + `","login":"` + login + `"}]}}]`
+	}
+	thread := func(id, reaction string) string {
+		return `{"id":"` + id + `","isResolved":false,"comments":{"nodes":[{"databaseId":11,"reactionGroups":[]},{"databaseId":12,` + reaction + `}]}}`
+	}
+	threadsJSON := `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[` +
+		thread("T_rocket", react("ROCKET", "Bot", "cubic-dev-ai")) + `,` +
+		thread("T_human", react("THUMBS_UP", "User", "bob")) + `,` +
+		thread("T_down", react("THUMBS_DOWN", "Bot", "cubic-dev-ai")) + `]}}}}}`
+	comments := `[{"id":11,"body":"nil deref","path":"a.go","line":3,"user":{"login":"cubic-dev-ai"}},{"id":12,"body":"ai agent: fixed","path":"a.go","line":3,"user":{"login":"me"}}]`
+	fakeAPI(t, `[]`, comments, threadsJSON)
+	svc, tk := reviewTask(t)
+	if err := store.SavePRReview(svc.DB, store.PRReview{TaskID: tk.ID, RepoID: tk.Repos[0].RepoID, SeenInlineID: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReviewCheck(context.Background(), svc, tk.Key, 0); err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := store.ListComments(svc.DB, tk.ID)
+	if len(cs) != 1 || !strings.Contains(cs[0].Body, "thread T_rocket (cubic-dev-ai 🚀)") ||
+		strings.Contains(cs[0].Body, "T_human") || strings.Contains(cs[0].Body, "T_down") {
+		t.Fatalf("want only the bot's rocket thread: %+v", cs)
+	}
+}

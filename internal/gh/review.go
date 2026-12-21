@@ -23,7 +23,7 @@ const (
 	agentPrefix  = "ai agent:"
 	itemCap      = 1500 // bytes kept per review or comment
 	totalCap     = 8000 // bytes of feedback per PR per check
-	botRule      = "Bot reviewers: fix the valid findings and reply in each thread starting `" + agentPrefix + " ` (e.g. fixed in <sha>), or with the reason when a finding is wrong or out of scope. Do not resolve the thread in the same pass: the bot resolves it itself. When a thread shows the bot's reply after yours and it agrees (positive wording or a check mark), resolve it now with `gh api graphql` resolveReviewThread and the thread id shown; if it does not agree, fix or reply again."
+	botRule      = "Bot reviewers: fix the valid findings and reply in each thread starting `" + agentPrefix + " ` (e.g. fixed in <sha>), or with the reason when a finding is wrong or out of scope. Do not resolve the thread in the same pass: the bot resolves it itself. When a thread shows the bot's reply after yours and it agrees (positive wording, a check mark, or a positive reaction such as 👍 or 🚀 on your reply, which the feedback lists), resolve it now with `gh api graphql` resolveReviewThread and the thread id shown; if it does not agree, fix or reply again."
 	humanRule    = "Human reviewers: treat the request as the target. Reply in its thread starting `" + agentPrefix + " ` to acknowledge it, do it when it is clear, then reply (e.g. done in <sha>); do not resolve it. Never ask the reviewer a question: when the request is unclear, reply only `" + agentPrefix + " clarification needed`, do not guess, and end your final reply (no status block) with `Decision needed:` and the exact question so the owner is told on Slack. Answer a reviewer's question in the first line of your reply."
 	decisionRule = "A reply that needs a human decision starts with `Decision needed:`. Once the human said to make a change, commit, push and reply without asking again."
 	resendRule   = "An unresolved thread whose last comment is not an `" + agentPrefix + "` reply is sent again on later checks."
@@ -164,7 +164,7 @@ func ciState(mergeable string, runs []struct{ Name, Conclusion string }, sha str
 }
 
 const threadsQuery = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-reviewThreads(first:100){nodes{id isResolved comments(first:100){nodes{databaseId}}}}}}}`
+reviewThreads(first:100){nodes{id isResolved comments(first:100){nodes{databaseId reactionGroups{content reactors(first:20){nodes{__typename ... on Actor{login}}}}}}}}}}}`
 
 // ReviewCheck looks for review feedback on the task's open PRs that is newer than the watermark,
 // not from an agent and not on a resolved thread. Anything found becomes one system comment that
@@ -216,6 +216,39 @@ func ReviewCheck(ctx context.Context, svc *core.Service, key string, step int) (
 	return "nothing new", nil
 }
 
+// positiveReactions are the reaction contents that read as agreement.
+var positiveReactions = map[string]string{"THUMBS_UP": "👍", "HEART": "❤️", "HOORAY": "🎉", "ROCKET": "🚀"}
+
+// botReaction names the bot and its positive reactions, e.g. "cubic-dev-ai 👍🚀"; "" when no bot reacted
+// positively. Humans' reactions are ignored.
+func botReaction(groups []struct {
+	Content  string
+	Reactors struct {
+		Nodes []struct {
+			Typename string `json:"__typename"`
+			Login    string
+		}
+	}
+}) string {
+	by := map[string]string{}
+	var order []string
+	for _, g := range groups {
+		emoji, ok := positiveReactions[g.Content]
+		for _, r := range g.Reactors.Nodes {
+			if ok && (r.Typename == "Bot" || strings.HasSuffix(r.Login, "[bot]")) {
+				if by[r.Login] == "" {
+					order = append(order, r.Login)
+				}
+				by[r.Login] += emoji
+			}
+		}
+	}
+	for i, l := range order {
+		order[i] = l + " " + by[l]
+	}
+	return strings.Join(order, ", ")
+}
+
 // checkPR returns the new feedback text for one PR and advances its watermark.
 func checkPR(ctx context.Context, db *sql.DB, taskID, repoID int64, dir, url string) (string, error) {
 	owner, repo, n, err := parsePR(url)
@@ -241,7 +274,20 @@ func checkPR(ctx context.Context, db *sql.DB, taskID, repoID int64, dir, url str
 						Nodes []struct {
 							ID         string
 							IsResolved bool
-							Comments   struct{ Nodes []struct{ DatabaseID int64 } }
+							Comments   struct {
+								Nodes []struct {
+									DatabaseID     int64
+									ReactionGroups []struct {
+										Content  string
+										Reactors struct {
+											Nodes []struct {
+												Typename string `json:"__typename"`
+												Login    string
+											}
+										}
+									}
+								}
+							}
 						}
 					}
 				}
@@ -273,6 +319,7 @@ func checkPR(ctx context.Context, db *sql.DB, taskID, repoID int64, dir, url str
 	// They are reported again even when older than the watermark, until the agent replies or
 	// the thread is resolved.
 	resolved, pending, unresolved := map[int64]bool{}, map[int64]bool{}, 0
+	var agreed []string // unresolved threads whose last agent reply got a positive bot reaction
 	threadID := map[int64]string{}
 	for _, th := range threads.Data.Repository.PullRequest.ReviewThreads.Nodes {
 		cs := th.Comments.Nodes
@@ -280,6 +327,10 @@ func checkPR(ctx context.Context, db *sql.DB, taskID, repoID int64, dir, url str
 			unresolved++
 			if len(cs) > 0 && !strings.HasPrefix(strings.TrimSpace(inline[cs[len(cs)-1].DatabaseID]), agentPrefix) {
 				pending[cs[0].DatabaseID] = true
+			} else if len(cs) > 0 {
+				if who := botReaction(cs[len(cs)-1].ReactionGroups); who != "" {
+					agreed = append(agreed, fmt.Sprintf("> thread %s (%s)\nAgrees with your last reply by reaction. Resolve it with resolveReviewThread.\n\n", th.ID, who))
+				}
 			}
 		}
 		for _, c := range cs {
@@ -351,6 +402,12 @@ func checkPR(ctx context.Context, db *sql.DB, taskID, repoID int64, dir, url str
 	}
 	for _, c := range convo {
 		handle(2, c.ID, fmt.Sprintf("comment (%s)", c.User.Login), c.Body, false, c.User)
+	}
+	// A reaction is no comment, so it has no id to watermark: report it on every check until resolved.
+	for _, a := range agreed {
+		sb.WriteString(a)
+		sent++
+		bot = true
 	}
 	store.Audit("review.check.pr", "task_id", taskID, "pr", url, "sent", sent, "ignored", ignored, "deferred", deferred,
 		"reviews", len(reviews), "inline", len(comments), "comments", len(convo), "marks", fmt.Sprint(mark))
