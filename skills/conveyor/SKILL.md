@@ -27,7 +27,7 @@ Model precedence: task `model` > agent file `model:` > `default_model` setting.
 
 ```
 conveyor [--home dir] <cmd>          # no args = usage; list/show take --json
-conveyor task list [--status todo,running] --json
+conveyor task list [--status todo,running] [--repo R] [--parent KEY] [--recent] [--limit N] --json
 conveyor task show KEY --thread --runs [--json]
 conveyor harness grade RUNNER GRADE | models [--json] | stale --current MODEL   # difficulty -> model; runs by (runner, model); ledger rows by an older model
 conveyor task brief KEY --preview     # what the agent is told

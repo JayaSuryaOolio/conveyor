@@ -109,7 +109,7 @@ func homeView(b chat.Board) []any {
 		out = append(out, section(fmt.Sprintf("%s *%s* (%d)", sec.emoji, sec.title, len(rows))))
 		for i, r := range rows {
 			if i == perSection {
-				out = append(out, ctxLine(fmt.Sprintf("+%d more: send `list` or use View task", len(rows)-perSection)))
+				out = append(out, ctxLine(fmt.Sprintf("+%d more: send `list status=%s` or use View task", len(rows)-perSection, strings.Join(sec.statuses, ","))))
 				break
 			}
 			out = append(out, taskRow(r))

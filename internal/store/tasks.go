@@ -146,15 +146,46 @@ func CreateTask(db *sql.DB, t Task, repos []TaskRepo) (Task, error) {
 // ListTasks returns tasks (with Repos), priority desc then created_at asc,
 // optionally filtered to the given statuses.
 func ListTasks(db *sql.DB, statuses ...Status) ([]Task, error) {
+	return ListTasksFiltered(db, TaskFilter{Statuses: statuses})
+}
+
+// TaskFilter narrows ListTasksFiltered; zero fields match everything. Repo and Parent
+// (a task key) match case-insensitively. Recent orders by updated_at desc instead of
+// priority desc, created_at asc. Limit 0 means no limit.
+type TaskFilter struct {
+	Statuses []Status
+	Repo     string
+	Parent   string
+	Recent   bool
+	Limit    int
+}
+
+// ListTasksFiltered is ListTasks with the extra filters, order and limit of f.
+func ListTasksFiltered(db *sql.DB, f TaskFilter) ([]Task, error) {
 	q := `SELECT ` + taskCols + ` FROM tasks WHERE deleted_at IS NULL`
 	var args []any
-	if len(statuses) > 0 {
-		q += ` AND status IN (` + placeholders(len(statuses)) + `)`
-		for _, s := range statuses {
+	if len(f.Statuses) > 0 {
+		q += ` AND status IN (` + placeholders(len(f.Statuses)) + `)`
+		for _, s := range f.Statuses {
 			args = append(args, string(s))
 		}
 	}
-	rows, err := db.Query(q+` ORDER BY priority DESC, created_at ASC, id ASC`, args...)
+	if f.Repo != "" {
+		q += ` AND id IN (SELECT tr.task_id FROM task_repos tr JOIN repos r ON r.id=tr.repo_id WHERE r.name=? COLLATE NOCASE)`
+		args = append(args, f.Repo)
+	}
+	if f.Parent != "" {
+		q += ` AND parent_id=(SELECT id FROM tasks WHERE key=? COLLATE NOCASE AND deleted_at IS NULL)`
+		args = append(args, f.Parent)
+	}
+	order := ` ORDER BY priority DESC, created_at ASC, id ASC`
+	if f.Recent {
+		order = ` ORDER BY updated_at DESC, id DESC`
+	}
+	if f.Limit > 0 {
+		order += fmt.Sprintf(` LIMIT %d`, f.Limit)
+	}
+	rows, err := db.Query(q+order, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list tasks: %w", err)
 	}

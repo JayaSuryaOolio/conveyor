@@ -320,3 +320,48 @@ func TestAlertAutomationsDedupes(t *testing.T) {
 	}
 	b.alertAutomations(&fake{}) // transport without Alert: no panic
 }
+
+func TestListFilters(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "c.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, _ := store.AddRepo(db, store.Repo{Name: "Accounts", Path: "/x/a", DefaultBranch: "main"})
+	o, _ := store.AddRepo(db, store.Repo{Name: "Other", Path: "/x/o", DefaultBranch: "main"})
+	mk := func(title string, st store.Status, r store.Repo, parent *int64, upd string) store.Task {
+		tk, err := store.CreateTask(db, store.Task{Title: title, Status: st, ParentID: parent}, []store.TaskRepo{{RepoID: r.ID, IsPrimary: true, Branch: "t"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.Exec(`UPDATE tasks SET updated_at=? WHERE id=?`, upd, tk.ID)
+		return tk
+	}
+	p := mk("parent", store.StatusNeedsYou, a, nil, "2026-01-01T00:00:00Z")
+	mk("old-run", store.StatusRunning, a, &p.ID, "2026-01-02T00:00:00Z")
+	mk("new-run", store.StatusRunning, a, &p.ID, "2026-01-03T00:00:00Z")
+	mk("other-run", store.StatusRunning, o, nil, "2026-01-04T00:00:00Z")
+	b := &bridge{&core.Service{DB: db}, t.Logf}
+
+	got := b.command("list status=running repo=accounts parent=" + p.Key + " recent")
+	if strings.Contains(got, "other-run") || strings.Contains(got, "parent —") || strings.Index(got, "new-run") > strings.Index(got, "old-run") || !strings.Contains(got, "old-run") {
+		t.Fatalf("filtered list: %s", got)
+	}
+	if got := b.command("list"); !strings.Contains(got, "parent") || strings.Contains(got, "run") && strings.Contains(got, "new-run") {
+		t.Fatalf("bare list keeps needs_you+review: %s", got)
+	}
+	if got := b.command("list status=running limit=1"); strings.Count(got, "\n") != 0 || !strings.Contains(got, "other-run") {
+		t.Fatalf("limit: %s", got)
+	}
+	if got := b.command("list repo=nope"); got != "No tasks match." {
+		t.Fatalf("none: %s", got)
+	}
+	for _, bad := range []string{"list status=bogus", "list limit=x", "list foo"} {
+		if got := b.command(bad); !strings.HasPrefix(got, "warning:") {
+			t.Fatalf("%s: %s", bad, got)
+		}
+	}
+	if rows := b.board().Rows; len(rows) != 4 || rows[0].Title != "other-run" {
+		t.Fatalf("board not recent-first: %+v", rows)
+	}
+}
