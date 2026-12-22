@@ -3,5 +3,5 @@ package skills
 
 import "embed"
 
-//go:embed all:epic all:conveyor all:conveyor-drift all:write-migration all:flow-player
+//go:embed all:epic all:conveyor all:conveyor-drift all:write-migration all:flow-player all:playwright-browser
 var FS embed.FS
