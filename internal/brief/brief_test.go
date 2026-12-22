@@ -380,3 +380,13 @@ func TestHistoryKeepsErrorAfterLongSummary(t *testing.T) {
 		t.Fatalf("error dropped:\n%s", b.String())
 	}
 }
+
+func TestRulesPointToBrowserSkill(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "c.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := rules(db, false); !strings.Contains(r, "`playwright-browser` skill") {
+		t.Error("the rules tell agents to load the playwright-browser skill")
+	}
+}
