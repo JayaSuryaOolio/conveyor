@@ -2,6 +2,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -45,6 +46,8 @@ type Dispatcher struct {
 	Svc *core.Service    // DB, home and CLI binary; every dispatcher call goes through this one
 	Now func() time.Time // injectable; defaults to time.Now
 	Log *log.Logger      // defaults to log.Default()
+	// Version is the Conveyor build, recorded on every launch so a harness change can be tied to the runs it governed.
+	Version string
 
 	lastPoll time.Time
 	lastHook time.Time
@@ -744,8 +747,9 @@ func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.C
 	if err := store.UpdateRun(d.Svc.DB, run); err != nil {
 		return run, err
 	}
-	d.logf("launch %s: run %d (%s/%s) bg %s", task.Key, run.ID, bgRunner.Name(), run.Mode, bg)
-	store.RecordEvent(d.Svc.DB, task.ID, "run_started", fmt.Sprintf("run %d (%s/%s) bg %s", run.ID, bgRunner.Name(), run.Mode, bg))
+	detail := fmt.Sprintf("run %d (%s/%s) bg %s build %s", run.ID, bgRunner.Name(), run.Mode, bg, cmp.Or(d.Version, "dev"))
+	d.logf("launch %s: %s", task.Key, detail)
+	store.RecordEvent(d.Svc.DB, task.ID, "run_started", detail)
 	return run, nil
 }
 
