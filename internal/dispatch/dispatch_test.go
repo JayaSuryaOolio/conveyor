@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,6 +132,7 @@ func real(p string) string { r, _ := filepath.EvalSymlinks(p); return r }
 
 func TestLaunchFresh(t *testing.T) {
 	e := setup(t)
+	e.d.Version = "v1.2.3-4-gabc"
 	tk := e.task(t, "Do it", 0)
 	e.tick(t)
 	got := e.get(t, tk.ID)
@@ -158,6 +160,15 @@ func TestLaunchFresh(t *testing.T) {
 	}
 	if run.BgID == nil || *run.BgID != "abcd0001" || run.Mode != "fresh" || run.Kind != "auto" || run.Status != "launching" {
 		t.Errorf("run %+v", run)
+	}
+	evs, err := store.ListEvents(e.db, tk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(evs, func(ev store.Event) bool {
+		return ev.Kind == "run_started" && strings.HasSuffix(ev.Detail, " build v1.2.3-4-gabc")
+	}) {
+		t.Errorf("run_started must name the build: %+v", evs)
 	}
 	if _, err := os.Stat(filepath.Join(e.d.Svc.Home, "workspaces", tk.Key, "BRIEF.md")); err != nil {
 		t.Error(err)
