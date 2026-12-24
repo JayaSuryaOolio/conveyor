@@ -67,8 +67,6 @@ var transitions = map[edge]actors{
 	{StatusReview, StatusDone}:       byAny,
 	{StatusFailed, StatusTodo}:       byAny,
 	{StatusDone, StatusTodo}:         byAny,
-	{StatusBacklog, StatusArchived}:  byHuman, // park
-	{StatusFailed, StatusArchived}:   byHuman,
 	{StatusArchived, StatusBacklog}:  byHuman, // unpark
 	{StatusArchived, StatusTodo}:     byHuman,
 	{StatusCancelled, StatusBacklog}: byHuman, // revive
@@ -77,12 +75,12 @@ var transitions = map[edge]actors{
 
 // ValidateTransition reports whether actor may move a task from -> to.
 func ValidateTransition(from, to Status, actor Actor) error {
-	if to == StatusCancelled {
-		if from == StatusDone || from == StatusCancelled || from == StatusArchived || !from.Valid() {
+	if to == StatusCancelled || to == StatusArchived { // human-only, from any live status; archived also from done/cancelled
+		if from == to || from == StatusArchived || !from.Valid() || (to == StatusCancelled && from == StatusDone) {
 			return fmt.Errorf("illegal status transition: %s -> %s", from, to)
 		}
 		if actor != ActorHuman {
-			return fmt.Errorf("status %q can only be set by a human", StatusCancelled)
+			return fmt.Errorf("status %q can only be set by a human", to)
 		}
 		return nil
 	}
