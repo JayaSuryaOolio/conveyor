@@ -283,7 +283,7 @@ PR review checks run on push and a backoff (30 min, 2 h, 8 h). Each check sends 
 conveyor ui go CV-128                  # same as: ui go task CV-128
 conveyor ui go board --label epic      # also --repo R
 conveyor ui go epic CV-120 --task CV-120B
-conveyor ui go learnings|automations|apps|agents|logs|settings|focus
+conveyor ui go chats|learnings|automations|apps|agents|logs|settings|focus
 conveyor ui go automations --q CV-128  # prefill the search box
 conveyor ui palette "review"           # Cmd+K, prefilled
 conveyor ui current [--json]           # what the app shows now

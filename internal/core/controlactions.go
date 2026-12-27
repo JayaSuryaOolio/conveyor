@@ -28,7 +28,7 @@ func (s *Service) ControlActions(key string) ([]ControlAction, error) {
 		out = append(out,
 			ControlAction{Label: "Open board", Kind: "nav", Argv: cv("ui", "go", "board")},
 			ControlAction{Label: "Search", Kind: "nav", Argv: cv("ui", "palette", "{text}"), NeedsText: true})
-		for _, v := range []string{"learnings", "automations", "apps", "agents", "logs", "settings", "focus"} {
+		for _, v := range []string{"chats", "learnings", "automations", "apps", "agents", "logs", "settings", "focus"} {
 			out = append(out, ControlAction{Label: "Open " + v, Kind: "nav", Argv: cv("ui", "go", v)})
 		}
 		return s.appendApps(out, "global_nav", "")
