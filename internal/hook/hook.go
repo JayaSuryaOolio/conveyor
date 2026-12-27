@@ -114,6 +114,18 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 	if event != "UserPromptSubmit" && event != "Stop" && event != "StopFailure" {
 		return "", nil
 	}
+	if event == "StopFailure" { // only a run this session id names: never adopt a launching run or make one
+		runs, err := store.ListRuns(db, task.ID)
+		if err != nil {
+			return "", err
+		}
+		for i := len(runs) - 1; i >= 0; i-- {
+			if r := runs[i]; p.SessionID != "" && r.SessionID != nil && *r.SessionID == p.SessionID {
+				return "", onStopFailure(db, task, r, p)
+			}
+		}
+		return "", nil
+	}
 	run, err := resolveRun(db, task, p.SessionID)
 	if errors.Is(err, errNotOurs) {
 		return "", nil
@@ -123,9 +135,6 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 	}
 	if event == "UserPromptSubmit" {
 		return "", onPrompt(db, task, run)
-	}
-	if event == "StopFailure" {
-		return "", onStopFailure(db, task, run, p)
 	}
 	// agy's Stop payload carries no last_assistant_message; its reply is in the log.
 	if p.LastAssistantMessage == "" && run.Runner == "agy" {
@@ -154,7 +163,7 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 // onStopFailure ends a run whose turn died on an API error (offline, rate limit): Claude fires StopFailure
 // instead of Stop, so without this the session sits idle and the run stays running for good (CV-287A).
 func onStopFailure(db *sql.DB, task store.Task, run store.Run, p payload) error {
-	if run.Status != "running" {
+	if run.Status != "running" || run.Kind == "interactive" { // an open terminal session is the human's
 		return nil
 	}
 	reason := strings.TrimSpace(p.Error + " " + p.ErrorDetails)

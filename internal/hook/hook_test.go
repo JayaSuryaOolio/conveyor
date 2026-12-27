@@ -373,6 +373,16 @@ func TestStopFailureEndsRun(t *testing.T) {
 	}
 }
 
+func TestStopFailureIgnoresOtherSessions(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	r := e.run(t, "auto", "launching", "S1", "p")
+	e.fire(t, "StopFailure", map[string]any{"session_id": "OTHER", "error": "server_error"})
+	got, _ := store.GetRun(e.db, r.ID)
+	if got.Status != "launching" || e.status(t).Status != store.StatusRunning {
+		t.Fatalf("run %+v task %+v", got, e.status(t))
+	}
+}
+
 func TestQuestionNotificationParksTask(t *testing.T) {
 	e := setup(t, store.StatusRunning)
 	e.run(t, "auto", "running", "S1", "p")
