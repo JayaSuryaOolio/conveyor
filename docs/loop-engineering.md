@@ -8,7 +8,7 @@ A task has one agent and its runs go straight from brief to code to PR. Nothing 
 
 ## What exists today
 
-- **Agent is per task, not per run.** `tasks.agent` is read at every launch (`dispatch.spec` in `internal/dispatch/dispatch.go`); `runs` has no agent column. Changing the agent between runs works, but only from the app (`SetTaskAgent`): there is no `task set --agent`.
+- **Agent is per task, not per run.** `tasks.agent` is read at every launch (`dispatch.spec` in `internal/dispatch/dispatch.go`); `runs` has no agent column. Changing the agent between runs works, from the app or with `conveyor task set KEY --agent <name>` (both call `SetTaskAgent`).
 - **Loops Conveyor already runs:**
   - the Stop completion gate (`internal/hook/complete.go`), which blocks a `status: done` once and feeds the gaps back;
   - the PR review check, which requeues the task on bot or human feedback;

@@ -38,7 +38,7 @@ conveyor app open NAME KEY            # runs the first action; a quick action (-
 conveyor task new "t" --repo r [--desc ..] [--todo] [--parent KEY [--stack]] (--repo/--agent optional with --parent: default to the parent's) [--model m] [--agent a]
 conveyor task comment KEY "text" [--ask|--note] [--as human|agent]   # author: agent (no requeue) inside a Conveyor session ($CONVEYOR_HOOKS), else human (requeues); from a session on another task's KEY (no --as) it is sent as `task message` from the session's task   conveyor task move KEY <status> [--stop]   # --stop: confirm ending running runs (review|done)
 conveyor task stop KEY                # end the running bg session -> needs_you
-conveyor task set KEY [--repo r] [--branch b] [--pr url] [--model m] [--runner r] [--desc d]   # --desc: any status; after a run, a system comment quotes the old one
+conveyor task set KEY [--repo r] [--branch b] [--pr url] [--model m] [--agent a] [--runner r] [--desc d]   # --desc: any status; after a run, a system comment quotes the old one
 conveyor task link KEY blocks|relates OTHER     conveyor task unlink KEY kind OTHER
 conveyor task message TO <text|-> [--from KEY] [--reply]   # task-to-task comment (source `task:FROM`, FROM defaults to the cwd's workspace); refuses backlog/cancelled. --reply: dispatcher (`TickReplies`) sends the reading run's final message back, or "KEY stopped: <status> – <reason>", once; max 3 --reply per task pair since the last human comment (core/message.go)
 conveyor task parent KEY PARENT|--none

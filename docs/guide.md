@@ -352,7 +352,7 @@ conveyor task comment KEY <text|-> [--ask|--note] [--as human|agent]   conveyor 
 conveyor task done KEY [--stop]           conveyor task cancel KEY
 conveyor task stop KEY                    conveyor task sessions KEY [--json]
 conveyor task repo KEY add|rm NAME
-conveyor task set KEY [--repo r] [--branch b] [--pr url] [--model m] [--runner r] [--desc d | --desc-file f]
+conveyor task set KEY [--repo r] [--branch b] [--pr url] [--model m] [--agent a] [--runner r] [--desc d | --desc-file f]
 conveyor task link KEY blocks|relates OTHER    conveyor task unlink KEY kind OTHER
 conveyor task message TO <text|-> [--from KEY] [--reply] [--ask|--note]
 conveyor task parent KEY PARENT|--none   conveyor task label KEY add|rm NAME | set <prefix>:<value>
