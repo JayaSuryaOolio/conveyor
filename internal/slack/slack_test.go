@@ -29,13 +29,17 @@ func TestMessageKeyRoundTrip(t *testing.T) {
 func TestUserTokenAndOwnPostsIgnored(t *testing.T) {
 	cfg := map[string]string{"slack_bot_token": "xoxb", "slack_user_token": "xoxp", "slack_app_token": "xapp", "slack_user_id": "U1"}
 	s := &Slack{get: func(k string) string { return cfg[k] }}
-	if s.token() != "xoxp" || !s.Ready() {
-		t.Fatal("user token should win and satisfy Ready")
+	if s.token() != "xoxb" || s.readToken() != "xoxp" || !s.Ready() {
+		t.Fatal("posts use the bot token, reads the user token")
 	}
 	delete(cfg, "slack_user_token")
+	if s.readToken() != "xoxb" {
+		t.Fatal("reads fall back to the bot token")
+	}
 	delete(cfg, "slack_bot_token")
-	if s.Ready() {
-		t.Fatal("no token must not be ready")
+	cfg["slack_user_token"] = "xoxp"
+	if s.Ready() || s.token() != "" {
+		t.Fatal("a user token alone must not be ready or used to post")
 	}
 	mine.Store("1.1", true)
 	s.event([]byte(`{"event":{"type":"message","user":"U1","text":"x","channel":"D1","ts":"1.1"}}`), func(chat.In) string {

@@ -256,7 +256,7 @@ function ConnectorList() {
 
 const SLACK: Field[] = [
     {k: 'slack_bot_token', label: 'Bot token', desc: 'xoxb-... from OAuth & Permissions. Posts the DMs as a bot.', kind: 'secret'},
-    {k: 'slack_user_token', label: 'User token (optional)', desc: 'xoxp-... If filled, every message Conveyor sends (task DMs, thread replies, command answers) is posted as you instead of the bot, and the bot token is not used. Messages land in your own self-DM and send no push notification.', kind: 'secret'},
+    {k: 'slack_user_token', label: 'User token (optional)', desc: 'xoxp-... Listen-only (scope im:history): used to read your DMs and threads. Conveyor never posts as you; every message, reaction and modal uses the bot token.', kind: 'secret'},
     {k: 'slack_app_token', label: 'App token', desc: 'xapp-... (or a rotating xoxe.xapp-...) with connections:write. Opens the Socket Mode connection, so no public URL is needed.', kind: 'secret'},
     {k: 'slack_app_refresh_token', label: 'App refresh token (optional)', desc: 'xoxe-1-... Only for a rotating app token: Conveyor uses it to get a new app token when the old one expires, and saves both.', kind: 'secret'},
     {k: 'slack_client_id', label: 'Client ID (rotating app token only)', desc: 'Basic Information > App Credentials. Needed with the refresh token.'},
@@ -303,8 +303,8 @@ function Integrations() {
                     <Stack gap="sm">
                         <Group justify="between">
                             <Group gap="xs"><Title order={5}>Slack</Title>
-                                <Badge variant="light" color={data.chat_enabled === 'on' && (data.slack_user_token || data.slack_bot_token) && data.slack_app_token && data.slack_user_id ? 'green' : 'gray'}>
-                                    {data.chat_enabled !== 'on' ? 'off' : (data.slack_user_token || data.slack_bot_token) && data.slack_app_token && data.slack_user_id ? 'on' : 'needs tokens'}
+                                <Badge variant="light" color={data.chat_enabled === 'on' && data.slack_bot_token && data.slack_app_token && data.slack_user_id ? 'green' : 'gray'}>
+                                    {data.chat_enabled !== 'on' ? 'off' : data.slack_bot_token && data.slack_app_token && data.slack_user_id ? 'on' : 'needs tokens'}
                                 </Badge>
                             </Group>
                             <Switch label="Send and listen" checked={data.chat_enabled === 'on'} onChange={e => set('chat_enabled', e.currentTarget.checked ? 'on' : 'off')}/>

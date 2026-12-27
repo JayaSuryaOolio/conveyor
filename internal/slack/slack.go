@@ -2,8 +2,9 @@
 // thread replies and /conveyor commands back, so the Slack mobile app is Conveyor's mobile
 // client. It uses Socket Mode, so no public URL is needed.
 //
-// Settings: slack_bot_token (xoxb-), slack_user_token (xoxp-, optional: when set, every post and
-// API call is made as you instead of the bot), slack_app_token (xapp-, scope connections:write;
+// Settings: slack_bot_token (xoxb-), slack_user_token (xoxp-, optional, listen-only: scope
+// im:history, used to read history and replies, never to post; every write uses the bot token),
+// slack_app_token (xapp-, scope connections:write;
 // or a rotating xoxe.xapp- token plus slack_app_refresh_token, slack_client_id and slack_client_secret,
 // which Conveyor refreshes itself) and
 // slack_user_id (your member id: the only user the bridge talks to or listens to).
@@ -75,12 +76,16 @@ func New(get func(string) string, set func(k, v string) error) chat.Transport {
 	return &Slack{get: get, set: set}
 }
 
-// token is the user token when set, else the bot token.
-func (s *Slack) token() string {
+// token is the bot token: every post, reaction, modal and download uses it, never the user token.
+func (s *Slack) token() string { return s.get("slack_bot_token") }
+
+// readToken is the listen-only user token when set (it can read your DMs), else the bot token.
+// Use it only for conversations.history and conversations.replies.
+func (s *Slack) readToken() string {
 	if t := s.get("slack_user_token"); t != "" {
 		return t
 	}
-	return s.get("slack_bot_token")
+	return s.token()
 }
 
 // openConn calls apps.connections.open. A rotating app token expires after 12h: on token_expired
@@ -387,7 +392,7 @@ func (s *Slack) backfill(handle func(chat.In) string) {
 	if !ok {
 		return
 	}
-	h, err := call(s.token(), "conversations.history", map[string]any{"channel": channel, "oldest": since, "limit": 50})
+	h, err := call(s.readToken(), "conversations.history", map[string]any{"channel": channel, "oldest": since, "limit": 50})
 	if err != nil {
 		log.Printf("chat: slack backfill: %v", err)
 		return
@@ -398,7 +403,7 @@ func (s *Slack) backfill(handle func(chat.In) string) {
 		m, _ := m.(map[string]any)
 		if n, _ := m["reply_count"].(float64); n > 0 {
 			ts, _ := m["ts"].(string)
-			if r, err := call(s.token(), "conversations.replies", map[string]any{"channel": channel, "ts": ts, "oldest": since, "limit": 200}); err == nil {
+			if r, err := call(s.readToken(), "conversations.replies", map[string]any{"channel": channel, "ts": ts, "oldest": since, "limit": 200}); err == nil {
 				rs, _ := r["messages"].([]any)
 				for _, x := range rs {
 					if x, _ := x.(map[string]any); x["ts"] != ts {
@@ -448,7 +453,6 @@ func (s *Slack) event(payload []byte, handle func(chat.In) string) {
 		return
 	}
 	e := p.Event
-	bot := s.token()
 	if e.User != s.get("slack_user_id") {
 		return
 	}
@@ -496,7 +500,7 @@ func (s *Slack) event(payload []byte, handle func(chat.In) string) {
 		return
 	}
 	// unlinked thread: a forward to run "new" under, or one from before links were stored
-	h, err := call(bot, "conversations.replies", map[string]any{"channel": e.Channel, "ts": e.ThreadTS, "limit": 200})
+	h, err := call(s.readToken(), "conversations.replies", map[string]any{"channel": e.Channel, "ts": e.ThreadTS, "limit": 200})
 	if err != nil {
 		log.Printf("chat: slack thread %s: %v", e.ThreadTS, err)
 		// no link and the thread is unreadable: most likely a pruned (closed) task's thread
@@ -654,7 +658,7 @@ func (s *Slack) lookBack(channel, ts string) (string, []chat.File) {
 	if ts != "" {
 		args["latest"] = ts // exclusive by default
 	}
-	h, err := call(s.token(), "conversations.history", args)
+	h, err := call(s.readToken(), "conversations.history", args)
 	if err != nil {
 		return "(could not read the forwarded message: " + err.Error() + ")", nil
 	}
