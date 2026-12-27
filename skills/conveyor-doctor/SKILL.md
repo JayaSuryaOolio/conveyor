@@ -51,6 +51,7 @@ For each run, note:
 - **Outcome**: done / failed / needs_you, and whether the human agreed (later comments, PR merged?).
 - **Waste**: start from the run's counts, not a transcript re-parse: `hook_denials` (tool calls a hook refused, then retried), `rereads` (extra Reads of a file already read), `dup_bash` (repeated identical Bash commands), `big_results` (tool results over 20k chars). Runs from before these columns show 0. Open the transcript only to see why a count is high. Also look for re-reading files the brief already summarised, exploring to find things the brief or CLAUDE.md could have named, repeated failing commands, long tool outputs, `ctx_peak` far above what the change needed.
 - **Missing context**: questions the agent asked, wrong assumptions, repo conventions it broke (tests, branch names, PR format), skills/commands it should have used but didn't.
+- **Skill loads**: take the skills in the brief's "Load these skills" line (`repo_skills:<repo>` defaults plus `skill:` labels) and check the transcript for a Skill tool call of each. Report loaded/listed per run and name each miss. Misses in more than a third of sampled runs, or the same skill missed repeatedly: propose a backlog task to enforce it in the stop hook (`conveyor task new "Stop hook: enforce brief skills" ...`). Below that, a brief wording fix is enough.
 - **Unused context**: brief sections or rules the agent never needed across the sample (candidates to cut).
 
 ### Brief comprehension check (fresh reader)
