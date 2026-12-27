@@ -116,7 +116,7 @@ func rulesForTask(db *sql.DB, task store.Task, extra bool) string {
 - Open at most one PR per repo.
 - Never push to the default branch.
 - The repo's %s, skills, commands and agents are the authority on how to work in it (build, test, commit, PR, changesets). Use them over your own defaults and over generic user-level skills; where they disagree with this brief, follow the repo, except for the worktree, PR and status block rules here.
-`, doc, doc) + loopRule
+`, doc, doc) + loopRule + signInRule
 	if p := store.GetSetting(db, "pr_comment_prefix"); p != "" {
 		r += fmt.Sprintf("- Start every comment or reply you post on a PR or issue with `%s`.\n", p)
 	}
@@ -125,6 +125,9 @@ func rulesForTask(db *sql.DB, task store.Task, extra bool) string {
 	}
 	return r
 }
+
+// signInRule points agents to the plugin's playwright-browser skill. Written in ASD-STE100 Simplified Technical English.
+const signInRule = "- If your task needs a signed-in browser, load the `playwright-browser` skill. Run `playwright-cli` with `-s=<task key>`. Do not read the config file. Do not type a password.\n"
 
 // loopRule asks a run to loop with subagents before it reports done (docs/loop-engineering.md).
 // The Stop gate only checks that a subagent ran after the last code edit of a first code run (harness.UnloopedEdit).
