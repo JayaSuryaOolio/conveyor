@@ -118,6 +118,7 @@ func TestChangesetGap(t *testing.T) {
 	wt := clone(t, "feat")
 	git(t, wt, "checkout", "-q", "main")
 	write(t, wt, ".changeset/config.json")
+	write(t, wt, ".changeset/README.md")
 	git(t, wt, "add", ".")
 	git(t, wt, "commit", "-qm", "cfg")
 	git(t, wt, "push", "-q", "origin", "main")
@@ -132,8 +133,8 @@ func TestChangesetGap(t *testing.T) {
 	f.Task.Repos[0].PRURL = &url
 	f.Uses = []transcript.ToolUse{{Name: "Read", FilePath: filepath.Join(wt, "CLAUDE.md")}}
 	f.Refresh()
-	if out := msgs(Check(f)); !strings.Contains(out, "changeset: r: code changed but no .changeset") {
-		t.Fatalf("want changeset gap:\n%s", out)
+	if out := msgs(Check(f)); !strings.Contains(out, "changeset: r: code changed but no .changeset") || !strings.Contains(out, "read .changeset/README.md first") {
+		t.Fatalf("want changeset gap naming the README:\n%s", out)
 	}
 	write(t, wt, ".changeset/brave-cats.md")
 	git(t, wt, "add", ".")
