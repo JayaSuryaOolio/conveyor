@@ -74,7 +74,7 @@ func stationOf(name string, in map[string]json.RawMessage) string {
 var (
 	fileWords    = set("cat head tail sed grep rg find ls wc cp mv mkdir touch diff cmp sort uniq cut tr awk tee stat file du tree ln basename dirname realpath jq rm rmdir")
 	neutralWords = set("echo printf cd export true false : set pwd sleep which test [ [[ read")
-	netWords     = set("curl wget gh ssh scp sftp ftp rsync nc ncat telnet ping dig nslookup nmap http https kubectl aws gcloud az")
+	netWords     = set("curl wget gh ssh scp sftp ftp rsync nc ncat telnet ping dig nslookup nmap http https kubectl argocd aws gcloud az")
 	netSubs      = map[string]map[string]bool{
 		"git": set("push pull fetch clone ls-remote"), "npm": set("install i ci add update publish view audit"),
 		"pnpm": set("install i add update publish dlx"), "yarn": set("install add upgrade publish dlx"),
@@ -83,6 +83,7 @@ var (
 	}
 	wrappers = set("sudo env time nohup nice timeout xargs exec command rtk")
 	pieceSep = regexp.MustCompile(`&&|\|\||[|;\n]`)
+	quoted   = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'[^']*'`)
 )
 
 func set(words string) map[string]bool {
@@ -98,7 +99,7 @@ func set(words string) map[string]bool {
 // ponytail: first-word heuristic; no here-docs, subshells or containers (classify.ts has them).
 func bashStation(cmd string) string {
 	files := false
-	for _, p := range pieceSep.Split(cmd, -1) {
+	for _, p := range pieceSep.Split(quoted.ReplaceAllString(cmd, "''"), -1) { // separators inside quotes do not split
 		w := strings.Fields(p)
 		for len(w) > 0 && (wrappers[w[0]] || strings.Contains(w[0], "=") || strings.HasPrefix(w[0], "-") || w[0] == "(") {
 			w = w[1:]
@@ -198,7 +199,7 @@ func Map(path, promptText string) (RunMap, error) {
 		case "user":
 			text := strings.TrimSpace(userText(l.Message.Content))
 			if want != "" && text == want {
-				reset()
+				reset() // the prompt itself still counts as a You turn below
 			}
 			if text != "" && !strings.HasPrefix(text, "<") {
 				count["You"].Count++
@@ -223,7 +224,8 @@ func Map(path, promptText string) (RunMap, error) {
 				if b.IsError {
 					s.Failed = true
 					count[s.Station].Failed++
-					if strings.Contains(userText(b.Content), "hook error") { // a hook refused the call
+					if strings.Contains(userText(b.Content), "hook error") { // a hook refused the call; it writes no attachment
+						count["Hooks"].Count++
 						count["Hooks"].Failed++
 					}
 				}
@@ -250,7 +252,7 @@ func Map(path, promptText string) (RunMap, error) {
 				st := stationOf(b.Name, b.Input)
 				count[st].Count++
 				open[b.ID], at[b.ID] = len(m.Steps), ts
-				m.Steps = append(m.Steps, Step{Station: st, Label: strings.TrimSpace(b.Name + ": " + oneLine(argOf(b.Input))), At: l.Timestamp})
+				m.Steps = append(m.Steps, Step{Station: st, Label: strings.TrimSuffix(strings.TrimSpace(b.Name+": "+oneLine(argOf(b.Input))), ":"), At: l.Timestamp})
 			}
 		}
 	}

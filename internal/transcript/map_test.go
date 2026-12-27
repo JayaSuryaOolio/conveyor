@@ -16,7 +16,7 @@ func TestMap(t *testing.T) {
 	}
 	// the Read before the run prompt does not count; message m1 is one model call written twice
 	want := []Station{{"You", 2, 0}, {"Model", 2, 0}, {"Files", 1, 0}, {"Shell", 1, 0}, {"Network", 2, 1},
-		{"Agents", 1, 0}, {"Skills", 1, 0}, {"Hooks", 2, 2}, {"Memory", 1, 0}}
+		{"Agents", 1, 0}, {"Skills", 1, 0}, {"Hooks", 3, 2}, {"Memory", 1, 0}}
 	if !reflect.DeepEqual(got.Stations, want) {
 		t.Fatalf("stations\n got %+v\nwant %+v", got.Stations, want)
 	}
@@ -51,6 +51,9 @@ func TestBashStation(t *testing.T) {
 		"FOO=1 rtk grep x y":             "Files",
 		"npm ci && npm run build":        "Network",
 		"go test ./...":                  "Shell",
+		`grep -n "a\|b" x.go | head`:     "Files",
+		`echo "a; curl x"`:               "Shell",
+		"argocd app get x":               "Network",
 	} {
 		if got := bashStation(cmd); got != want {
 			t.Errorf("%q: got %s want %s", cmd, got, want)
