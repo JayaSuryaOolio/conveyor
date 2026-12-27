@@ -39,7 +39,7 @@ func Check(f *Facts) []Gap {
 			}
 		}
 		if r.NeedsChangeset && touched {
-			add("changeset", "%s: code changed but no .changeset/*.md was added; add one with the repo's changeset command, or say in the summary why it needs none", r.Name)
+			add("changeset", "%s: code changed but no .changeset/*.md was added; add one with the repo's changeset command, or say in the summary why it needs none%s", r.Name, changesetDocs(r.Path))
 		}
 		if md := filepath.Join(r.Path, "CLAUDE.md"); r.HasMD && touched && !mdLoaded(md, f) {
 			add("claude-md", "%s: you changed this repo without loading its CLAUDE.md; read %s and check the work against it", r.Name, md)
@@ -124,6 +124,20 @@ func skillUsed(s string, uses []transcript.ToolUse) bool {
 		}
 	}
 	return false
+}
+
+// changesetDocs names the repo's changeset guidance that exists, so the agent reads it before writing the changeset.
+func changesetDocs(wt string) string {
+	var found []string
+	for _, p := range []string{".changeset/README.md", ".claude/agents/changeset-writer.md", ".claude/commands/generate-changeset.md"} {
+		if fileExists(filepath.Join(wt, p)) {
+			found = append(found, p)
+		}
+	}
+	if len(found) == 0 {
+		return ""
+	}
+	return "; read " + strings.Join(found, ", ") + " first and follow its wording, summary and bump rules"
 }
 
 // needsChangeset: the branch changes code files but adds no changeset.
