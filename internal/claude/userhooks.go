@@ -13,7 +13,7 @@ import (
 // sessions Conveyor didn't launch (e.g. `claude` typed in a worktree opened in an
 // app) still report to it. PreToolUse is left out: it doesn't filter by cwd and
 // would apply the PR comment prefix to every Claude session on the machine.
-var UserHookEvents = []string{"UserPromptSubmit", "Stop", "Notification"}
+var UserHookEvents = []string{"UserPromptSubmit", "Stop", "StopFailure", "Notification"}
 
 // UserSettingsPath is ~/.claude/settings.json.
 func UserSettingsPath() (string, error) {

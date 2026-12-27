@@ -363,6 +363,16 @@ func TestNotification(t *testing.T) {
 	}
 }
 
+func TestStopFailureEndsRun(t *testing.T) {
+	e := setup(t, store.StatusRunning)
+	r := e.run(t, "auto", "running", "S1", "p")
+	e.fire(t, "StopFailure", map[string]any{"session_id": "S1", "error": "server_error"})
+	got, _ := store.GetRun(e.db, r.ID)
+	if got.Status != "failed" || e.status(t).Status != store.StatusNeedsYou {
+		t.Fatalf("run %+v task %+v", got, e.status(t))
+	}
+}
+
 func TestQuestionNotificationParksTask(t *testing.T) {
 	e := setup(t, store.StatusRunning)
 	e.run(t, "auto", "running", "S1", "p")
