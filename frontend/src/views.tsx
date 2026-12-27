@@ -9,6 +9,7 @@ import {Card, CommentBox, Edits, Message, Nav, StatusBadge, Time, View, errMsg} 
 import {Markdown, MarkdownEditor, TaskKey} from './markdown'
 import {Decisions} from './decisions'
 import {Relations} from './relations'
+import {RunMapView} from './runmap'
 import {TaskSidebar} from './workspace'
 import {fmtDuration, fmtK, listTasks, prNumbers, useData} from './util'
 
@@ -201,6 +202,7 @@ const secs = (n: number) => (n < 60 ? n + 's' : Math.floor(n / 60) + 'm ' + (n %
 function SessionLog({run, onStop, onTerm}: {run: store.Run; onStop?: () => void; onTerm?: () => void}) {
     const active = run.status === 'launching' || run.status === 'running'
     const [open, setOpen] = useState(false)
+    const [map, setMap] = useState(false)
     const [entries, setEntries] = useState<core.RunLog['entries']>([])
     const [err, setErr] = useState('')
     const [now, setNow] = useState(Date.now())
@@ -223,6 +225,7 @@ function SessionLog({run, onStop, onTerm}: {run: store.Run; onStop?: () => void;
     }, [run.id, show, active])
     useEffect(() => { box.current?.scrollTo({top: box.current.scrollHeight}) }, [entries])
     const lastTool = [...entries].reverse().find(e => e.kind === 'tool')
+    const mapBtn = <Button style={{flexShrink: 0}} variant="ghost" size="xs" compact onClick={() => setMap(!map)}>{map ? 'Hide map' : 'Show map'}</Button>
     return (
         <Stack gap={6} style={{marginTop: 'var(--mantine-spacing-xs)'}}>
             {active ? (
@@ -240,11 +243,16 @@ function SessionLog({run, onStop, onTerm}: {run: store.Run; onStop?: () => void;
                             </Popover.Dropdown>
                         </Popover>
                     )}
+                    {mapBtn}
                     {lastTool && <Text size="xs" tone="muted" truncate style={{flex: 1, minWidth: 0}}>· {lastTool.text}</Text>}
                 </Group>
             ) : (
-                <Button style={{width: "fit-content"}} variant="ghost" size="xs" compact onClick={() => setOpen(!open)}>{open ? 'Hide session' : 'Show session'}</Button>
+                <Group gap="xs">
+                    <Button variant="ghost" size="xs" compact onClick={() => setOpen(!open)}>{open ? 'Hide session' : 'Show session'}</Button>
+                    {mapBtn}
+                </Group>
             )}
+            {map && <RunMapView runID={run.id} active={active}/>}
             {err && <Text size="xs" tone="muted">{err}</Text>}
             {show && entries.length > 0 && (
                 <Paper withBorder p="xs" radius="md" mah={320} style={{overflowY: 'auto'}} ref={box}>

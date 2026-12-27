@@ -1,0 +1,14 @@
+{"type": "user", "message": {"content": "old prompt"}}
+{"type": "assistant", "timestamp": "2026-01-01T00:00:00Z", "message": {"id": "m0", "model": "claude-old", "content": [{"type": "tool_use", "id": "t0", "name": "Read", "input": {"file_path": "/a.go"}}]}}
+{"type": "user", "timestamp": "2026-01-01T00:00:01Z", "message": {"content": [{"type": "text", "text": "run prompt"}]}}
+{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "message": {"id": "m1", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git push origin x && echo ok"}}]}}
+{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "message": {"id": "m1", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "t2", "name": "Write", "input": {"file_path": "/Users/me/.claude/projects/p/memory/x.md"}}]}}
+{"type": "user", "timestamp": "2026-01-01T00:00:02Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "content": "ok"}]}}
+{"type": "user", "timestamp": "2026-01-01T00:00:03Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": true, "content": "PreToolUse:Bash hook error: denied"}]}}
+{"type": "attachment", "attachment": {"type": "hook_success", "exitCode": 0}}
+{"type": "attachment", "attachment": {"type": "hook_non_blocking_error", "exitCode": 1}}
+{"type": "attachment", "attachment": {"type": "date", "date": "2026-01-01"}}
+{"type": "assistant", "timestamp": "2026-01-01T00:00:04Z", "message": {"id": "m2", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "next"}, {"type": "tool_use", "id": "t3", "name": "Bash", "input": {"command": "grep -n foo a.go | head"}}, {"type": "tool_use", "id": "t4", "name": "Bash", "input": {"command": "go test ./..."}}, {"type": "tool_use", "id": "t5", "name": "mcp__x__y", "input": {}}, {"type": "tool_use", "id": "t6", "name": "Skill", "input": {"skill": "epic"}}, {"type": "tool_use", "id": "t7", "name": "Agent", "input": {"description": "review"}}]}}
+{"type": "user", "timestamp": "2026-01-01T00:00:05Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "content": "x"}, {"type": "tool_result", "tool_use_id": "t4", "content": "ok"}]}}
+{"type": "user", "timestamp": "2026-01-01T00:00:06Z", "message": {"content": "<task-notification>done</task-notification>"}}
+{"type": "user", "timestamp": "2026-01-01T00:00:07Z", "message": {"content": "thanks"}}

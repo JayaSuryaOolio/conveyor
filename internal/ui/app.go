@@ -28,6 +28,7 @@ import (
 	"github.com/JayaSuryaOolio/conveyor/internal/slack"
 	"github.com/JayaSuryaOolio/conveyor/internal/store"
 	"github.com/JayaSuryaOolio/conveyor/internal/term"
+	"github.com/JayaSuryaOolio/conveyor/internal/transcript"
 	"github.com/JayaSuryaOolio/conveyor/internal/workspace"
 )
 
@@ -761,6 +762,9 @@ func (a *App) Sessions(key string) ([]core.Session, error) {
 
 // RunLog returns the run's session chat entries after byte offset after.
 func (a *App) RunLog(runID, after int64) (core.RunLog, error) { return a.svc.RunLog(runID, after) }
+
+// RunMap returns what the run did, by station and step.
+func (a *App) RunMap(runID int64) (transcript.RunMap, error) { return a.svc.RunMap(runID) }
 
 // AppLog returns a log (source: app, dispatcher or hooks) from offset after; pass -1 for the recent tail.
 func (a *App) AppLog(source string, after int64) (core.AppLog, error) {

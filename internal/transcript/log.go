@@ -80,14 +80,7 @@ func Log(path string, after int64) ([]Entry, int64, error) {
 					case p.Type == "text" && strings.TrimSpace(p.Text) != "":
 						out = append(out, Entry{"text", strings.TrimSpace(p.Text), l.Timestamp})
 					case p.Type == "tool_use":
-						arg := ""
-						for _, k := range toolArgs {
-							var s string
-							if json.Unmarshal(p.Input[k], &s) == nil && s != "" {
-								arg = s
-								break
-							}
-						}
+						arg := argOf(p.Input)
 						var qs []struct {
 							Question string `json:"question"`
 						}
@@ -122,14 +115,7 @@ func Log(path string, after int64) ([]Entry, int64, error) {
 					out = append(out, Entry{"text", strings.TrimSpace(*agyLine.Content), agyLine.CreatedAt})
 				}
 				for _, tc := range agyLine.ToolCalls {
-					arg := ""
-					for _, k := range toolArgs {
-						var s string
-						if json.Unmarshal(tc.Args[k], &s) == nil && s != "" {
-							arg = s
-							break
-						}
-					}
+					arg := argOf(tc.Args)
 					out = append(out, Entry{"tool", strings.TrimSpace(tc.Name + ": " + oneLine(arg)), agyLine.CreatedAt})
 				}
 			}
