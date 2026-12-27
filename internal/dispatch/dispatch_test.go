@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/JayaSuryaOolio/conveyor/internal/agy"
+	"github.com/JayaSuryaOolio/conveyor/internal/claude"
 	"github.com/JayaSuryaOolio/conveyor/internal/core"
 	"github.com/JayaSuryaOolio/conveyor/internal/runner"
 	"github.com/JayaSuryaOolio/conveyor/internal/store"
@@ -1250,3 +1251,50 @@ func TestCapWaitNotedOnce(t *testing.T) {
 		t.Fatalf("system notes %d, want 1", n)
 	}
 }
+
+// A session that still lists as live must not get a second one on the worktree. A working session whose run
+// is still active is waited for; one whose run ended (turn over) is stopped once, and the launch follows.
+func TestPrevSessionAliveBlocksLaunch(t *testing.T) {
+	e := setup(t)
+	tk := e.task(t, "t", 0)
+	r, _ := store.CreateRun(e.db, store.Run{TaskID: tk.ID, Kind: "auto", Mode: "fresh", Status: "launching"})
+	sess, bg := "sess-1", "oldbg001"
+	r.SessionID, r.BgID, r.Status = &sess, &bg, "running"
+	if err := store.UpdateRun(e.db, r); err != nil {
+		t.Fatal(err)
+	}
+	// ActiveRuns would hide the task, so look at the guard directly
+	live := []claude.Agent{{ID: bg, SessionID: sess, State: "working"}}
+	if _, id, ok := e.d.prevSessionLive(tk, live); !ok || id != bg {
+		t.Fatal("live session not seen")
+	}
+	if _, _, ok := e.d.prevSessionLive(tk, []claude.Agent{{ID: bg, SessionID: sess, State: "stopped"}}); ok {
+		t.Fatal("stopped session seen as live")
+	}
+	if _, _, ok := e.d.prevSessionLive(tk, []claude.Agent{{SessionID: sess, State: "working"}}); ok {
+		t.Fatal("agent without an id counted")
+	}
+
+	r.Status = "finished"
+	store.UpdateRun(e.db, r)
+	agents := filepath.Join(e.fake, "agents.json")
+	os.WriteFile(agents, []byte(`[{"id":"oldbg001","sessionId":"sess-1","state":"working"}]`), 0o644)
+	e.now = time.Now().Add(time.Minute)
+	e.tick(t)
+	e.tick(t)
+	log := readLog(e.fake)
+	if n := len(launches(t, e.fake)); n != 0 {
+		t.Fatalf("launched %d over a live session", n)
+	}
+	if strings.Count(log, "stop\x1foldbg001") != 1 {
+		t.Fatalf("want one stop: %q", log)
+	}
+
+	os.WriteFile(agents, []byte(`[{"id":"oldbg001","sessionId":"sess-1","state":"stopped"}]`), 0o644)
+	e.tick(t)
+	if n := len(launches(t, e.fake)); n != 1 {
+		t.Fatalf("launches after stop: %d", n)
+	}
+}
+
+func readLog(dir string) string { b, _ := os.ReadFile(filepath.Join(dir, "log")); return string(b) }
