@@ -327,12 +327,12 @@ func (s *Service) Move(key string, to store.Status, stop bool) error {
 	if err := store.ValidateTransition(t.Status, to, store.ActorHuman); err != nil {
 		return err
 	}
-	if to == store.StatusReview || to == store.StatusDone {
+	if to == store.StatusReview || to == store.StatusDone || to == store.StatusArchived {
 		runs, err := s.autoRuns(t.ID)
 		if err != nil {
 			return err
 		}
-		if len(runs) > 0 && !stop {
+		if len(runs) > 0 && !stop && to != store.StatusArchived { // archiving always ends the live session, like cancel
 			return &ActiveRunsError{Key: key, N: len(runs)}
 		}
 		// End runs before the move, so a late hook of a killed session can't move the task back.
@@ -343,7 +343,7 @@ func (s *Service) Move(key string, to store.Status, stop bool) error {
 	if _, err = store.UpdateTaskStatus(s.DB, t.ID, to, store.ActorHuman); err != nil {
 		return err
 	}
-	if to == store.StatusDone || to == store.StatusCancelled {
+	if to == store.StatusDone || to == store.StatusCancelled || to == store.StatusArchived {
 		s.CleanupSessions(t.ID)
 	}
 	return nil

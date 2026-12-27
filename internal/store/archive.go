@@ -50,7 +50,7 @@ func SetArchived(db *sql.DB, id int64, on bool) (bool, error) {
 		} else if from == StatusArchived {
 			return nil
 		}
-		// Direct write on purpose: ValidateTransition has no done/cancelled/running -> archived edge.
+		// Direct write on purpose: the label also archives sub-tasks and un-archives to the earlier status.
 		res, err := tx.Exec(`UPDATE tasks SET status=?, updated_at=? WHERE id=? AND status=?`, to, now(), id, from)
 		if err != nil {
 			return fmt.Errorf("update status: %w", err)

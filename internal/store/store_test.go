@@ -64,8 +64,6 @@ func TestTransitionTable(t *testing.T) {
 		{StatusDone, StatusTodo, []Actor{H, S}},
 		{StatusCancelled, StatusBacklog, []Actor{H}},
 		{StatusCancelled, StatusTodo, []Actor{H}},
-		{StatusBacklog, StatusArchived, []Actor{H}},
-		{StatusFailed, StatusArchived, []Actor{H}},
 		{StatusArchived, StatusBacklog, []Actor{H}},
 		{StatusArchived, StatusTodo, []Actor{H}},
 	}
@@ -88,6 +86,15 @@ func TestTransitionTable(t *testing.T) {
 		}
 		if ValidateTransition(from, StatusCancelled, S) == nil {
 			t.Errorf("cancel from %s by system must fail", from)
+		}
+	}
+	// archive: human only, from every status except archived itself
+	for _, from := range AllStatuses {
+		if got := ValidateTransition(from, StatusArchived, H) == nil; got == (from == StatusArchived) {
+			t.Errorf("archive from %s by human: allowed=%v", from, got)
+		}
+		if ValidateTransition(from, StatusArchived, S) == nil {
+			t.Errorf("archive from %s by system must fail", from)
 		}
 	}
 	for _, e := range [][2]Status{{StatusBacklog, StatusRunning}, {StatusTodo, StatusDone}, {StatusDone, StatusReview}, {StatusRunning, StatusBacklog}, {StatusCancelled, StatusRunning}, {StatusCancelled, StatusDone}} {
