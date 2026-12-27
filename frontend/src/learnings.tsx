@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {TextInput, Title} from '@mantine/core'
+import {Textarea, TextInput, Title} from '@mantine/core'
 import {Button, Group, Stack, Text} from './ui'
 import {AcceptLearning, ApplyLearnings, EditLearning, Learnings as ListLearnings, RejectLearning, RejectLearningCategory, RejectSimilarLearnings} from '../wailsjs/go/ui/App'
 import {ui} from '../wailsjs/go/models'
@@ -40,16 +40,16 @@ function LearningItem({l, reload}: {l: ui.LearningRow; reload: () => void}) {
     const [target, setTarget] = useState(l.target ?? (l.repo ? 'local' : 'CLAUDE.md'))
     const done = () => reload()
     return (
-        <Group wrap={false} gap="xs">
+        <Group wrap={false} gap="xs" align="start">
             <Text size="xs" tone="muted" title="Learning ID, as in `conveyor learning reject ID`" style={{minWidth: 32}}>#{l.id}</Text>
-            <TextInput style={{flex: 1}} value={body} onChange={e => setBody(e.target.value)}/>
-            <Button variant="secondary" disabled={body === l.body} onClick={() => EditLearning(l.id, body).then(done, errMsg)}>Save</Button>
-            <TextInput w={140} title="local = Conveyor's LEARNINGS.md for this repo, loaded into its tasks; a repo file (CLAUDE.md) = PR via Apply" value={target} onChange={e => setTarget(e.target.value)}/>
-            <Button tone={l.status === 'accepted' ? 'success' : undefined} disabled={l.status === 'accepted' && target === l.target} onClick={() => AcceptLearning(l.id, target).then(done, errMsg)}>
+            <Textarea style={{flex: 1}} autosize minRows={3} maxRows={8} value={body} onChange={e => setBody(e.target.value)}/>
+            <Button size="xs" variant="secondary" disabled={body === l.body} onClick={() => EditLearning(l.id, body).then(done, errMsg)}>Save</Button>
+            <TextInput size="xs" w={110} title="local = Conveyor's LEARNINGS.md for this repo, loaded into its tasks; a repo file (CLAUDE.md) = PR via Apply" value={target} onChange={e => setTarget(e.target.value)}/>
+            <Button size="xs" tone={l.status === 'accepted' ? 'success' : undefined} disabled={l.status === 'accepted' && target === l.target} onClick={() => AcceptLearning(l.id, target).then(done, errMsg)}>
                 {l.status === 'accepted' ? 'Accepted' : 'Accept'}
             </Button>
-            <Button variant="secondary" tone="danger" onClick={() => RejectLearning(l.id).then(done, errMsg)}>Reject</Button>
-            <Button variant="secondary" tone="danger" title="Reject every proposed learning starting with the same 40 characters" onClick={() => RejectSimilarLearnings(l.id).then(done, errMsg)}>Reject similar</Button>
+            <Button size="xs" variant="secondary" tone="danger" onClick={() => RejectLearning(l.id).then(done, errMsg)}>Reject</Button>
+            <Button size="xs" variant="secondary" tone="danger" title="Reject every proposed learning starting with the same 40 characters" onClick={() => RejectSimilarLearnings(l.id).then(done, errMsg)}>Reject similar</Button>
         </Group>
     )
 }
