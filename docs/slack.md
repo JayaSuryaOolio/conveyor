@@ -67,11 +67,18 @@ settings:
 3. In Conveyor: Apps → Integrations → Slack, paste both tokens and the member ID (or
    `conveyor config set slack_bot_token|slack_user_token|slack_app_token|slack_app_refresh_token|slack_client_id|slack_client_secret|slack_user_id …`). No restart.
 
-**Bot or you.** By default Conveyor posts as the bot. If `slack_user_token` is filled it replaces the bot
-token for everything Conveyor does in Slack (task DMs, thread replies, command answers, reactions): add
-`oauth_config.scopes.user: [chat:write, im:history, im:write, reactions:write, files:read]` and `settings.event_subscriptions.user_events: [message.im]`,
-reinstall and copy the *User OAuth Token*. Clear the field to go back to the bot. Caveat: messages then land in
-your own self-DM and Slack does not notify you for messages you post yourself, so you get no push.
+**Listen-only user token.** Conveyor always posts as the bot (task DMs, thread replies, command answers,
+reactions, modals), into the DM with the bot. `slack_user_token` is optional and read-only: it is used
+only for `conversations.history` and `conversations.replies`, never to post. To create one add
+`oauth_config.scopes.user: [im:history]` to the manifest, reinstall and copy the *User OAuth Token* (`xoxp-…`).
+Do not subscribe `user_events: [message.im]` yet: Conveyor treats every message you send in any DM as a
+command, so it would answer your chats with other people. A user token alone does not make Conveyor ready;
+the bot token is required.
+
+**Relaying another app's notifications (planned, CV-282F).** An app that DMs you, such as Jira Cloud's Slack app,
+cannot be read by the bot. The listen-only token is the groundwork for reading that DM from your side, so no
+admin-installed app is needed. Nothing reads other DMs yet: Conveyor ignores messages from other senders until
+CV-282F turns them into inbox items, and that task will add the channel guard that makes `message.im` safe.
 
 **Rotating app token.** If Slack gave you an `xoxe.xapp-…` token (12h expiry) and an `xoxe-1-…` refresh token,
 put them in `slack_app_token` and `slack_app_refresh_token`, and the app's Client ID and Client Secret
