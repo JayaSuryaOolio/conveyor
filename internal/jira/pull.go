@@ -107,7 +107,7 @@ func upsert(svc *core.Service, epic store.Task, src store.JiraSource, is issue, 
 	desc := strings.TrimSpace(adfText(is.Description))
 	t, err := store.TaskByExternalKey(svc.DB, is.Key)
 	if err == nil {
-		if (t.Status == store.StatusBacklog || t.Status == store.StatusTodo) && (t.Title != is.Summary || t.Description != desc) {
+		if t.Source == "jira" && (t.Status == store.StatusBacklog || t.Status == store.StatusTodo) && (t.Title != is.Summary || t.Description != desc) {
 			t.Title, t.Description = is.Summary, desc
 			if err := store.UpdateTask(svc.DB, t); err != nil {
 				return "", err

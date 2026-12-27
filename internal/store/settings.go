@@ -52,6 +52,8 @@ var Defaults = map[string]string{
 	"slack_app_refresh_token":  "",                             // xoxe-1-…: optional; rotates a 12h xoxe.xapp- slack_app_token when it expires
 	"slack_client_id":          "",                             // app Client ID: needed with slack_app_refresh_token (oauth.v2.access)
 	"slack_client_secret":      "",                             // app Client Secret: needed with slack_app_refresh_token
+	"jira_dm_channel":          "",                             // D…: id of your DM with the Jira Cloud app; each card in it becomes a triage task (needs slack_user_token)
+	"jira_dm_cursor":           "",                             // ts of the newest Jira DM handled (internal/jira/dm.go)
 	"slack_user_id":            "",                             // your Slack member id: the only user the bridge DMs or obeys
 }
 
