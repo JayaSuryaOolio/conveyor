@@ -331,35 +331,48 @@ type RunLog struct {
 	Next    int64              `json:"next"`
 }
 
+// runTranscript returns the run's Claude or Antigravity transcript path, or "" when it has
+// no session or transcript yet.
+func (s *Service) runTranscript(runID int64) (path, prompt string, err error) {
+	r, err := store.GetRun(s.DB, runID)
+	if err != nil || r.SessionID == nil || *r.SessionID == "" {
+		return "", "", err
+	}
+	if files, _ := filepath.Glob(filepath.Join(s.projectsDir(), "*", *r.SessionID+".jsonl")); len(files) > 0 {
+		return files[0], r.Prompt, nil
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		agyPath := filepath.Join(h, ".gemini", "antigravity-cli", "brain", *r.SessionID, ".system_generated", "logs", "transcript.jsonl")
+		if _, err := os.Stat(agyPath); err == nil {
+			return agyPath, r.Prompt, nil
+		}
+	}
+	return "", "", nil
+}
+
 // RunLog reads the run's Claude or Antigravity transcript from byte offset after.
 // A run without a session or transcript yet returns no entries.
 func (s *Service) RunLog(runID, after int64) (RunLog, error) {
-	r, err := store.GetRun(s.DB, runID)
-	if err != nil {
-		return RunLog{}, err
-	}
 	out := RunLog{Entries: []transcript.Entry{}, Next: after}
-	if r.SessionID == nil || *r.SessionID == "" {
-		return out, nil
+	f, _, err := s.runTranscript(runID)
+	if err != nil || f == "" {
+		return out, err
 	}
-	var transcriptFile string
-	files, _ := filepath.Glob(filepath.Join(s.projectsDir(), "*", *r.SessionID+".jsonl"))
-	if len(files) > 0 {
-		transcriptFile = files[0]
-	} else if h, err := os.UserHomeDir(); err == nil {
-		agyPath := filepath.Join(h, ".gemini", "antigravity-cli", "brain", *r.SessionID, ".system_generated", "logs", "transcript.jsonl")
-		if _, err := os.Stat(agyPath); err == nil {
-			transcriptFile = agyPath
-		}
-	}
-	if transcriptFile == "" {
-		return out, nil
-	}
-	es, next, err := transcript.Log(transcriptFile, after)
+	es, next, err := transcript.Log(f, after)
 	if err != nil {
 		return out, err
 	}
 	return RunLog{es, next}, nil
+}
+
+// RunMap is what the run did, by station and step, from its Claude transcript. A run without
+// one yet (or an Antigravity run, whose transcript has no tool results) maps to nothing.
+func (s *Service) RunMap(runID int64) (transcript.RunMap, error) {
+	f, prompt, err := s.runTranscript(runID)
+	if err != nil || f == "" || strings.HasSuffix(f, "/transcript.jsonl") {
+		return transcript.RunMap{Stations: []transcript.Station{}, Steps: []transcript.Step{}}, err
+	}
+	return transcript.Map(f, prompt)
 }
 
 // FindAction picks an action by kind and repo ("" means the primary repo for shell).
