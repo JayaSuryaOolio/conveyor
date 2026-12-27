@@ -159,7 +159,7 @@ func (a *App) runDispatcher(ctx context.Context) {
 	} else {
 		log.Printf("dispatcher log: %v", err)
 	}
-	d := &dispatch.Dispatcher{Svc: &core.Service{DB: db, Home: a.svc.Home, Bin: a.svc.Bin, TermLive: termLive}, Log: log.New(w, "dispatcher: ", log.LstdFlags)}
+	d := &dispatch.Dispatcher{Svc: &core.Service{DB: db, Home: a.svc.Home, Bin: a.svc.Bin, TermLive: termLive}, Log: log.New(w, "dispatcher: ", log.LstdFlags), Version: Version}
 	d.Log.Printf("started (app)")
 	d.Run(ctx)
 }

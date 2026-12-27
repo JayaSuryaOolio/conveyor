@@ -89,3 +89,11 @@ A retry's brief showed run summaries only, so the cause of the previous failure 
 | CV-260 | Epic-skill gap fired on 24 of 27 blocks for child runs, which only loaded it to satisfy the hook (16 of 27 did nothing else); a dirty uncommitted worktree never got a push/PR line (CV-258, CV-259 stopped at commit) | `completion_check` events with the skill gap drop to roots only; blocks on dirty worktrees name push/PR so fewer done runs end with a branch but no PR | pending | claude-sonnet-5-5 | 2026-12-03 |
 | CV-262 | Task page re-rendered BRIEF.md while the first run was live and dropped the Approach rule (CV-261: agent built, completion check then pushed it to commit and open PR #407); `completionGaps` now skips Approach runs and `brief.firstRun` keeps the rule for the whole first run | first runs of tasks without `approach_discussed` end in `needs_you` with no PR; no `completion_check` event on an Approach run | pending (partial 2026-12-08: CV-265, CV-269, CV-270 ended run 1 in needs_you with no PR; merge and steering outcomes not yet measurable) | claude-opus-5-5 | 2026-12-04 |
 | CV-280 | CV-270C run 6 (no code change) was forced to open a PR for commits an earlier run left; review loop never checked | `completion_check` events for runs with an unchanged head drop to 0 for no-pr/unpushed; first code runs without a subagent after the last edit get one `loop` gap | to fill | n/a | 2026-12-11 |
+
+## Merged harness changes do not reach runs, and nothing shows it
+
+Measured 2026-12-23: the installed build predated CV-280 and CV-289, merged 8-12 days earlier; no run had recorded a `run_head` event, and all 13 attempts above were still unjudged.
+
+| PR | Reason | Predicted runs | Observed | Model | Date |
+|---|---|---|---|---|---|
+| CV-301 | Record the Conveyor build on each `run_started` event and launch log line; doctor reports an install behind `origin/main` and judges attempts only by runs on a build that contains them | every new auto run's `run_started` names a build; days between a harness merge and the first run on it go down; attempts stop staying `pending` | pending | claude-opus-5-6 | 2026-12-23 |

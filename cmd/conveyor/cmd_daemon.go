@@ -12,6 +12,7 @@ import (
 
 	"github.com/JayaSuryaOolio/conveyor/internal/core"
 	"github.com/JayaSuryaOolio/conveyor/internal/dispatch"
+	"github.com/JayaSuryaOolio/conveyor/internal/ui"
 )
 
 func init() { register("daemon", runDaemon, "run the dispatcher in the foreground") }
@@ -40,7 +41,7 @@ func runDaemon(home string, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	d := &dispatch.Dispatcher{Svc: &core.Service{DB: db, Home: home, Bin: bin}, Log: log.New(w, "dispatcher: ", log.LstdFlags)}
+	d := &dispatch.Dispatcher{Svc: &core.Service{DB: db, Home: home, Bin: bin}, Log: log.New(w, "dispatcher: ", log.LstdFlags), Version: ui.Version}
 	d.Log.Printf("started (daemon)")
 	err = d.Run(ctx)
 	if errors.Is(err, context.Canceled) {
