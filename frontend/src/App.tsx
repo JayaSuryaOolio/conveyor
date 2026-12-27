@@ -3,10 +3,11 @@ import {useLocation, useNavigate} from 'react-router'
 import {ActionIcon, AppShell, Badge, Box, Code, Kbd, NavLink, Title, Tooltip} from '@mantine/core'
 import {Button, Group, Modal, Stack, Text} from './ui'
 import {useLocalStorage} from '@mantine/hooks'
-import {IconApps, IconBolt, IconArrowLeft, IconBook2, IconClock, IconLayoutKanban, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogs, IconPlus, IconRobot, IconSettings, IconSitemap} from '@tabler/icons-react'
+import {IconApps, IconBolt, IconArrowLeft, IconBook2, IconClock, IconMessages, IconLayoutKanban, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogs, IconPlus, IconRobot, IconSettings, IconSitemap} from '@tabler/icons-react'
 import {AppVersion, DispatcherState, Learnings, SetView, ShellPATHError} from '../wailsjs/go/ui/App'
 import {EventsOn} from '../wailsjs/runtime/runtime'
 import {Agents} from './agents'
+import {ChatsPage} from './chats'
 import {EpicView} from './epic'
 import {Connectors} from './connectors'
 import {Automations} from './automations'
@@ -24,6 +25,7 @@ import {Board, Focus, TaskPage} from './views'
 const NAV: {name: string; key?: string; label: string; icon: typeof IconBolt; filter?: string}[] = [
     {name: 'board', key: 'b', label: 'Board', icon: IconLayoutKanban},
     {name: 'board', label: 'Epics', icon: IconSitemap, filter: 'epic'},
+    {name: 'chats', label: 'Chats & Runs', icon: IconMessages},
     {name: 'learnings', label: 'Learnings', icon: IconBook2},
     {name: 'automations', key: 'u', label: 'Automations', icon: IconClock},
     {name: 'apps', label: 'Connectors', icon: IconApps},
@@ -32,7 +34,7 @@ const NAV: {name: string; key?: string; label: string; icon: typeof IconBolt; fi
     {name: 'settings', label: 'Settings', icon: IconSettings},
 ]
 
-const ROUTES = ['board', 'task', 'epic', 'learnings', 'automations', 'apps', 'agents', 'logs', 'settings']
+const ROUTES = ['board', 'task', 'epic', 'chats', 'learnings', 'automations', 'apps', 'agents', 'logs', 'settings']
 
 /** Shown for a deep link no view handles: the link as typed, and a way out. */
 function NotFound({link, canBack, back, home}: {link: string; canBack: boolean; back: () => void; home: () => void}) {
@@ -157,6 +159,7 @@ export default function App() {
                 {view.name === 'board' && <Board nav={nav} q={q} setQ={setQ} search={search} link={view}/>}
                                 {view.name === 'task' && <TaskPage k={view.key!} nav={nav}/>}
                 {view.name === 'epic' && <EpicView k={view.key!} task={view.task} nav={nav}/>}
+                {view.name === 'chats' && <ChatsPage nav={nav}/>}
                 {view.name === 'learnings' && <LearningsPage nav={nav}/>}
                 {view.name === 'automations' && <Automations q={view.q} setQ={q => navigate(toPath({name: 'automations', q}), {replace: true})}/>}
                 {view.name === 'apps' && <Connectors/>}

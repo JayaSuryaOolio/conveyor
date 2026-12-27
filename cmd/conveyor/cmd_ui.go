@@ -33,7 +33,7 @@ const (
 )
 
 // uiViews are the views with no argument; focus is the Focus popup, not a route.
-var uiViews = []string{"learnings", "automations", "apps", "agents", "logs", "settings", "focus"}
+var uiViews = []string{"chats", "learnings", "automations", "apps", "agents", "logs", "settings", "focus"}
 
 var taskKeyRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-[0-9]+[A-Za-z]*$`)
 

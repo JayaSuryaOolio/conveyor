@@ -124,3 +124,8 @@ func LatestRuns(db *sql.DB) (map[int64]Run, error) {
 
 // AllRuns returns every run, oldest first.
 func AllRuns(db *sql.DB) ([]Run, error) { return queryRuns(db, `1=1 ORDER BY id`) }
+
+// RepolessRuns returns the runs of tasks with no repo (Slack chats, Jira DM triage), newest first.
+func RepolessRuns(db *sql.DB) ([]Run, error) {
+	return queryRuns(db, `task_id NOT IN (SELECT task_id FROM task_repos) ORDER BY id DESC`)
+}

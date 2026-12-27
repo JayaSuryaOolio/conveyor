@@ -280,3 +280,24 @@ func TestGetTaskCarriesCompletionChecks(t *testing.T) {
 		t.Fatalf("checks: %+v %v", d.Checks, err)
 	}
 }
+
+func TestChatRunsListsOnlyRepolessTasksNewestFirst(t *testing.T) {
+	a, _ := newApp(t)
+	withRepo, err := a.CreateTask(core.NewTaskInput{Title: "Repo", Repos: []string{"a"}, Start: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, err := a.svc.CreateTask(core.NewTaskInput{Title: "Chat", NoRepo: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := ct.Key
+	for _, k := range []string{withRepo, chat, chat} {
+		tk, _ := store.GetTaskByKey(a.svc.DB, k)
+		store.CreateRun(a.svc.DB, store.Run{TaskID: tk.ID, Kind: "auto", Mode: "fresh", Status: "finished"})
+	}
+	rs, err := a.ChatRuns()
+	if err != nil || len(rs) != 2 || rs[0].Key != chat || rs[0].RunID < rs[1].RunID || rs[0].Title != "Chat" {
+		t.Fatalf("got %+v, %v", rs, err)
+	}
+}
