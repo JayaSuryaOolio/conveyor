@@ -88,6 +88,10 @@ Conveyor calls `oauth.v2.access` (`grant_type=refresh_token`) and saves the new 
 
 Only `slack_user_id` is DMed and obeyed; everyone else is ignored.
 
+## Jira DM triage
+
+Set `slack_user_token` (scope `im:history`) and `jira_dm_channel` (the `D…` id of your DM with the Jira Cloud app, `conveyor config set jira_dm_channel D…`). The dispatcher polls that DM every 30s; each card link (`/browse/KEY`) that is new since `jira_dm_cursor` becomes one repo-less task `Triage KEY` in todo (labels `no-pr`, `approach_discussed`; deduped by Jira key, so later DMs about the same card are ignored). Its description is the playbook (`triagePlaybook`, `internal/jira/dm.go`): read the card with twg, fetch org context fresh, decide mine / redirect / reply, write the proposal and end with `status: needs_you`. The normal chat bridge sends that proposal to you through the bot; your reply in the thread is the approval, and only then does the agent comment, reassign or create a repo task. The first poll only sets the cursor to now.
+
 ## Using it from your phone
 Open the Conveyor DM. Type a plain message, no slash needed:
 - `help` - the guide (also on the app's Home tab)

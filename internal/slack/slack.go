@@ -733,3 +733,25 @@ func (s *Slack) download(u string) ([]byte, error) {
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 10<<20+1))
 }
+
+// History returns the messages in channel newer than oldest (a ts; "" for the latest page), newest
+// first, read with token (the listen-only user token: it is the one that can see your other DMs).
+// ponytail: one page of 100; page it if more than 100 land between two polls.
+func History(token, channel, oldest string) ([]map[string]any, error) {
+	args := map[string]any{"channel": channel, "limit": 100}
+	if oldest != "" {
+		args["oldest"] = oldest
+	}
+	h, err := call(token, "conversations.history", args)
+	if err != nil {
+		return nil, err
+	}
+	var out []map[string]any
+	msgs, _ := h["messages"].([]any)
+	for _, m := range msgs {
+		if m, ok := m.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}

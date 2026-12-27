@@ -69,6 +69,9 @@ type Poller struct {
 
 // Tick syncs the due sources once.
 func (p *Poller) Tick(ctx context.Context, svc *core.Service, now time.Time) {
+	if err := DMTick(ctx, svc, now); err != nil {
+		log.Printf("jira dm: %v", err)
+	}
 	if p.tried == nil {
 		p.tried = map[int64]time.Time{}
 	}

@@ -42,6 +42,7 @@ type NewTaskInput struct {
 	Runner      string
 	RunnerSet   bool // Runner is final: "" means default runner rather than the parent's
 	ParentKey   string
+	NoRepo      bool // allow no repo (the session runs in the task workspace dir); else a repo is required
 	Stack       bool // stack the new task on its parent's branch (needs ParentKey)
 	Priority    int
 	// Source, ExternalKey and ExternalURL come from importers (default source is manual).
@@ -115,11 +116,11 @@ func (s *Service) CreateTask(in NewTaskInput) (store.Task, error) {
 			in.Agent = "epic-builder"
 		}
 	}
-	if len(in.Repos) == 0 {
+	if len(in.Repos) == 0 && !in.NoRepo {
 		return store.Task{}, fmt.Errorf("at least one repo is required")
 	}
 	primary := in.Primary
-	if primary == "" {
+	if primary == "" && len(in.Repos) > 0 {
 		primary = in.Repos[0]
 	}
 	sl := slug(in.Title, 40)
@@ -139,7 +140,7 @@ func (s *Service) CreateTask(in NewTaskInput) (store.Task, error) {
 		foundPrimary = foundPrimary || isPrimary
 		links = append(links, store.TaskRepo{RepoID: r.ID, IsPrimary: isPrimary, Branch: sl})
 	}
-	if !foundPrimary {
+	if !foundPrimary && len(in.Repos) > 0 {
 		return store.Task{}, fmt.Errorf("primary repo %q is not among the task's repos", primary)
 	}
 	t := store.Task{

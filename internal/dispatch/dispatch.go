@@ -751,7 +751,7 @@ func (d *Dispatcher) start(ctx context.Context, task store.Task, delta []store.C
 	if prev != nil && d.runnerForRun(*prev, task).Name() != bgRunner.Name() {
 		prev = nil // the task switched backends: one cannot resume the other's session
 	}
-	cwd := workspace.PrimaryPath(task)
+	cwd := cmp.Or(workspace.PrimaryPath(task), workspace.Dir(d.Svc.Home, task.Key)) // a repo-less task runs in its workspace dir
 	run := store.Run{TaskID: task.ID, Kind: "auto", Mode: "fresh", Status: "launching", Runner: bgRunner.Name(), Model: d.resolvedModel(task)}
 	if prev != nil {
 		run.Mode, run.SessionID = "resume", prev.SessionID // the hook matches resumed sessions by id

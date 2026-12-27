@@ -90,7 +90,7 @@ func CreateTask(db *sql.DB, t Task, repos []TaskRepo) (Task, error) {
 			primaries++
 		}
 	}
-	if primaries != 1 {
+	if primaries != 1 && len(repos) > 0 { // a repo-less task (Jira DM triage) has none
 		return Task{}, fmt.Errorf("task needs exactly one primary repo, got %d", primaries)
 	}
 	if t.Status == "" {
