@@ -105,9 +105,27 @@ func Sum(path string, promptText string) (Usage, error) {
 // job cannot hold it forever.
 const maxPendingAge = 2 * time.Hour
 
+// asyncAgentLaunches counts tool_result blocks whose text opens with "Async agent launched".
+func asyncAgentLaunches(raw json.RawMessage) int {
+	var blocks []struct {
+		Type    string          `json:"type"`
+		Content json.RawMessage `json:"content"`
+	}
+	if json.Unmarshal(raw, &blocks) != nil {
+		return 0
+	}
+	n := 0
+	for _, b := range blocks {
+		if b.Type == "tool_result" && strings.HasPrefix(strings.TrimSpace(userText(b.Content)), "Async agent launched") {
+			n++
+		}
+	}
+	return n
+}
+
 // BackgroundPending reports whether the run (entries after the last user entry equal to
-// promptText) launched a Monitor or a Bash run_in_background call that has not yet delivered
-// a <task-notification>. A last assistant entry flagged as an API error (e.g. an invalid model)
+// promptText) launched a Monitor, a Bash run_in_background call or an async Agent
+// that has not yet delivered a <task-notification> or <agent-message>. A last assistant entry flagged as an API error (e.g. an invalid model)
 // never counts as pending: that run is stalled, not waiting.
 func BackgroundPending(path, promptText string, now time.Time) (bool, error) {
 	f, err := os.Open(path)
@@ -138,8 +156,16 @@ func BackgroundPending(path, promptText string, now time.Time) (bool, error) {
 			text := userText(l.Message.Content)
 			if want != "" && strings.TrimSpace(text) == want {
 				launched, done, apiErr = 0, 0, false
-			} else if strings.Contains(text, "<task-notification>") {
+			} else if strings.Contains(text, "<task-notification>") || strings.Contains(text, "<agent-message") {
 				done++
+			}
+			// An Agent call counts as background work only when its tool_result opens with
+			// "Async agent launched"; a foreground Agent returns its answer inline.
+			launched += asyncAgentLaunches(l.Message.Content)
+			if asyncAgentLaunches(l.Message.Content) > 0 {
+				if t, err := time.Parse(time.RFC3339, l.Timestamp); err == nil {
+					lastLaunch = t
+				}
 			}
 		case "assistant":
 			apiErr = l.APIError
