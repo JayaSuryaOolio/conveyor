@@ -135,20 +135,78 @@ func checkAdoptable(repo store.Repo, branch, path string) error {
 	return nil
 }
 
+// addWorktree adds the task's worktree at path. A branch that already exists is adopted, wherever it
+// lives: a local branch is checked out as is (after freeBranch, when another folder holds it), and a
+// branch that exists only on origin is tracked. Only a branch found nowhere is created from the default branch.
 func addWorktree(repo store.Repo, branch, path string) error {
-	if _, err := Git(repo.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
-		_, err = Git(repo.Path, "worktree", "add", path, branch)
+	has := func(ref string) bool {
+		_, err := Git(repo.Path, "rev-parse", "--verify", "--quiet", ref)
+		return err == nil
+	}
+	if has("refs/heads/" + branch) {
+		if err := freeBranch(repo, branch, path); err != nil {
+			return err
+		}
+		_, err := Git(repo.Path, "worktree", "add", path, branch)
 		return err
+	}
+	// Trust origin/<branch> only when this fetch got it: a ref left from an earlier fetch may be a
+	// branch origin has since deleted.
+	if _, err := Git(repo.Path, "fetch", "origin", branch); err == nil && has("refs/remotes/origin/"+branch) {
+		_, err := Git(repo.Path, "worktree", "add", path, "-b", branch, "--track", "origin/"+branch)
+		return err
+	} else if err != nil && !strings.Contains(err.Error(), "couldn't find remote ref") { // not just "origin lacks it"
+		log.Printf("workspace: %v; creating %s from %s", err, branch, repo.DefaultBranch)
 	}
 	if _, err := Git(repo.Path, "fetch", "origin", repo.DefaultBranch); err != nil {
 		log.Printf("workspace: %v", err)
 	}
 	base := repo.DefaultBranch
-	if _, err := Git(repo.Path, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+base); err == nil {
+	if has("refs/remotes/origin/" + base) {
 		base = "origin/" + base
 	}
 	_, err := Git(repo.Path, "worktree", "add", path, "-b", branch, base)
 	return err
+}
+
+// freeBranch releases branch when another folder (the repo's root checkout, or a worktree made by hand
+// or by another tool) has it checked out, since git allows a branch in one worktree only: that folder
+// moves to a new branch <branch>-stale (-stale-2, ... when taken) at the same commit, keeping its uncommitted changes. Another
+// task's workspace is never touched.
+func freeBranch(repo store.Repo, branch, path string) error {
+	Git(repo.Path, "worktree", "prune") // a worktree whose folder was deleted would still hold the branch
+	out, err := Git(repo.Path, "worktree", "list", "--porcelain")
+	if err != nil {
+		return err
+	}
+	holder := ""
+	for _, block := range strings.Split(out, "\n\n") {
+		lines := strings.Split(block, "\n")
+		for _, l := range lines[1:] {
+			if l == "branch refs/heads/"+branch {
+				holder = strings.TrimPrefix(lines[0], "worktree ")
+			}
+		}
+	}
+	if holder == "" {
+		return nil
+	}
+	workspaces := realPath(filepath.Dir(filepath.Dir(path))) + string(filepath.Separator)
+	if strings.HasPrefix(realPath(holder)+string(filepath.Separator), workspaces) {
+		return fmt.Errorf("branch %q of %s is checked out in another task's workspace, %s", branch, repo.Name, holder)
+	}
+	stale := branch + "-stale"
+	for n := 2; ; n++ { // an earlier takeover may have left <branch>-stale behind
+		if _, err := Git(repo.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+stale); err != nil {
+			break
+		}
+		stale = fmt.Sprintf("%s-stale-%d", branch, n)
+	}
+	if _, err := Git(holder, "switch", "-c", stale); err != nil {
+		return fmt.Errorf("branch %q of %s is checked out in %s and that folder could not move to %s: %w", branch, repo.Name, holder, stale, err)
+	}
+	log.Printf("workspace: %s was on %s, moved it to %s", holder, branch, stale)
+	return nil
 }
 
 // PrimaryPath returns the primary repo's worktree path, or "" if none.

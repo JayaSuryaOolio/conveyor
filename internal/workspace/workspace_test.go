@@ -108,6 +108,94 @@ func TestEnsureExistingBranch(t *testing.T) {
 	}
 }
 
+// A branch checked out elsewhere (here the repo root, with an uncommitted file) is taken over by the
+// workspace; the old folder moves to <branch>-stale and keeps its changes.
+func TestEnsureFreesCheckedOutBranch(t *testing.T) {
+	db, home, tk := setup(t)
+	a, _ := store.GetRepoByName(db, "a")
+	x := tk.Repos[0].Branch
+	run(t, a.Path, "switch", "-c", x)
+	os.WriteFile(filepath.Join(a.Path, "wip.txt"), []byte("wip"), 0o644)
+	got, err := Ensure(db, home, tk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if br, _ := Git(a.Path, "rev-parse", "--abbrev-ref", "HEAD"); br != x+"-stale" {
+		t.Fatalf("root checkout on %q, want %s-stale", br, x)
+	}
+	if _, err := os.Stat(filepath.Join(a.Path, "wip.txt")); err != nil {
+		t.Fatalf("uncommitted file lost: %v", err)
+	}
+	if br, _ := Git(PrimaryPath(got), "rev-parse", "--abbrev-ref", "HEAD"); br != x {
+		t.Fatalf("workspace on %q, want %s", br, x)
+	}
+}
+
+// A second takeover finds <branch>-stale taken and numbers the next one; a worktree whose folder was
+// deleted by hand no longer holds the branch.
+func TestEnsureStaleNameTakenAndDeadWorktree(t *testing.T) {
+	db, home, tk := setup(t)
+	a, _ := store.GetRepoByName(db, "a")
+	b, _ := store.GetRepoByName(db, "b")
+	x := tk.Repos[0].Branch
+	run(t, a.Path, "branch", x+"-stale")
+	run(t, a.Path, "switch", "-c", x)
+	dead := filepath.Join(t.TempDir(), "dead")
+	run(t, b.Path, "worktree", "add", dead, "-b", x)
+	os.RemoveAll(dead)
+	if _, err := Ensure(db, home, tk); err != nil {
+		t.Fatal(err)
+	}
+	if br, _ := Git(a.Path, "rev-parse", "--abbrev-ref", "HEAD"); br != x+"-stale-2" {
+		t.Fatalf("root checkout on %q, want %s-stale-2", br, x)
+	}
+}
+
+// Two tasks on one branch: the second must not take the branch from the first one's workspace.
+func TestEnsureLeavesOtherWorkspaceAlone(t *testing.T) {
+	db, home, tk := setup(t)
+	first, err := Ensure(db, home, tk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.CreateTask(db, store.Task{Title: "u", Status: store.StatusBacklog},
+		[]store.TaskRepo{{RepoID: tk.Repos[0].RepoID, IsPrimary: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Repos[0].Branch = tk.Repos[0].Branch
+	if _, err := Ensure(db, home, other); err == nil || !strings.Contains(err.Error(), "another task's workspace") {
+		t.Fatalf("want refusal, got %v", err)
+	}
+	if br, _ := Git(PrimaryPath(first), "rev-parse", "--abbrev-ref", "HEAD"); br != tk.Repos[0].Branch {
+		t.Fatalf("first workspace moved to %q", br)
+	}
+}
+
+// A branch that exists only on origin is tracked, not re-created from the default branch.
+func TestEnsureTracksRemoteOnlyBranch(t *testing.T) {
+	db, home, tk := setup(t)
+	a, _ := store.GetRepoByName(db, "a")
+	x := tk.Repos[0].Branch
+	run(t, a.Path, "switch", "-c", x)
+	run(t, a.Path, "commit", "--allow-empty", "-m", "remote work")
+	want, _ := Git(a.Path, "rev-parse", "HEAD")
+	run(t, a.Path, "push", "origin", x)
+	run(t, a.Path, "switch", "main")
+	run(t, a.Path, "branch", "-D", x)
+	run(t, a.Path, "update-ref", "-d", "refs/remotes/origin/"+x) // never fetched here
+	got, err := Ensure(db, home, tk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha, _ := Git(PrimaryPath(got), "rev-parse", "HEAD"); sha != want {
+		t.Fatalf("workspace at %s, want origin branch at %s", sha, want)
+	}
+	if up, _ := Git(PrimaryPath(got), "rev-parse", "--abbrev-ref", x+"@{upstream}"); up != "origin/"+x {
+		t.Fatalf("upstream %q, want origin/%s", up, x)
+	}
+}
+
 func TestKeyFromCwd(t *testing.T) {
 	real := t.TempDir()
 	link := filepath.Join(t.TempDir(), "link")
