@@ -178,7 +178,7 @@ func TestWriteSettings(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Worktree.BgIsolation != "none" || len(m.Hooks) != 5 {
+	if m.Worktree.BgIsolation != "none" || len(m.Hooks) != 6 {
 		t.Fatalf("settings %s", b)
 	}
 	var perm struct {

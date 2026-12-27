@@ -217,6 +217,7 @@ func WriteSettings(home, conveyorBin string) (string, error) {
 			"PreToolUse":       pre,
 			"UserPromptSubmit": hook("UserPromptSubmit"),
 			"Stop":             hook("Stop"),
+			"StopFailure":      hook("StopFailure"), // an API error ends the turn with this instead of Stop
 			"Notification":     hook("Notification"),
 			// Recorded for the Stop completion check: did the session load the repo's CLAUDE.md.
 			"InstructionsLoaded": hook("InstructionsLoaded"),

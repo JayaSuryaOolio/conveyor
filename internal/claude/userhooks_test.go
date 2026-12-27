@@ -33,7 +33,7 @@ func TestUserHooks(t *testing.T) {
 	}
 	status("/bin/cv", "installed")
 	b, _ := os.ReadFile(real)
-	if strings.Count(string(b), " hook Stop") != 1 || !strings.Contains(string(b), "say done") || !strings.Contains(string(b), `"model": "opus"`) {
+	if strings.Count(string(b), " hook Stop\"") != 1 || !strings.Contains(string(b), "say done") || !strings.Contains(string(b), `"model": "opus"`) {
 		t.Fatal(string(b))
 	}
 	if fi, _ := os.Lstat(path); fi.Mode()&os.ModeSymlink == 0 {

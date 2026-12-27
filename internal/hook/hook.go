@@ -38,6 +38,8 @@ type payload struct {
 	Message                   string `json:"message"`
 	NotificationType          string `json:"notification_type"`
 	StopHookActive            bool   `json:"stop_hook_active"`
+	Error                     string `json:"error"` // StopFailure: server_error, rate_limit, ...
+	ErrorDetails              string `json:"error_details"`
 	FilePath                  string `json:"file_path"` // InstructionsLoaded
 	FilePathCamel             string `json:"filePath"`
 }
@@ -109,7 +111,7 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 		}
 		return "", nil
 	}
-	if event != "UserPromptSubmit" && event != "Stop" {
+	if event != "UserPromptSubmit" && event != "Stop" && event != "StopFailure" {
 		return "", nil
 	}
 	run, err := resolveRun(db, task, p.SessionID)
@@ -121,6 +123,9 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 	}
 	if event == "UserPromptSubmit" {
 		return "", onPrompt(db, task, run)
+	}
+	if event == "StopFailure" {
+		return "", onStopFailure(db, task, run, p)
 	}
 	// agy's Stop payload carries no last_assistant_message; its reply is in the log.
 	if p.LastAssistantMessage == "" && run.Runner == "agy" {
@@ -144,6 +149,34 @@ func Handle(db *sql.DB, home, event string, raw []byte) (string, error) {
 		return stopBlock(gaps), store.RecordEvent(db, task.ID, "completion_check", strings.Join(gaps, "; "))
 	}
 	return "", onStop(db, task, run, p)
+}
+
+// onStopFailure ends a run whose turn died on an API error (offline, rate limit): Claude fires StopFailure
+// instead of Stop, so without this the session sits idle and the run stays running for good (CV-287A).
+func onStopFailure(db *sql.DB, task store.Task, run store.Run, p payload) error {
+	if run.Status != "running" {
+		return nil
+	}
+	reason := strings.TrimSpace(p.Error + " " + p.ErrorDetails)
+	if reason == "" {
+		reason = "unknown error"
+	}
+	ended := time.Now().UTC().Format(time.RFC3339)
+	run.Status, run.EndedAt = "failed", &ended
+	msg := "API error: " + reason
+	run.Error = &msg
+	if err := store.UpdateRun(db, run); err != nil {
+		return err
+	}
+	if task.Status != store.StatusRunning {
+		return nil
+	}
+	if _, err := store.AddComment(db, store.Comment{TaskID: task.ID, Author: store.AuthorSystem,
+		Body: "The Claude session stopped on an API error (" + reason + "). Comment to retry."}); err != nil {
+		return err
+	}
+	_, err := store.UpdateTaskStatus(db, task.ID, store.StatusNeedsYou, store.ActorSystem)
+	return err
 }
 
 // refreshPR syncs the task's PR state as its session returns; the dispatcher poll is the fallback.
