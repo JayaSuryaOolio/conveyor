@@ -48,9 +48,10 @@ type Dispatcher struct {
 
 	lastPoll time.Time
 	lastHook time.Time
-	autoBusy atomic.Bool    // an automation pass is in flight (prechecks can take a minute)
-	prBusy   atomic.Bool    // a PR poll is in flight (one gh call per task, serial)
-	capNoted map[int64]bool // todo tasks already told they wait behind max_parallel
+	autoBusy atomic.Bool     // an automation pass is in flight (prechecks can take a minute)
+	prBusy   atomic.Bool     // a PR poll is in flight (one gh call per task, serial)
+	capNoted map[int64]bool  // todo tasks already told they wait behind max_parallel
+	stopped  map[string]bool // bg ids the launch guard already stopped (once each)
 
 	wakeOnce sync.Once
 	wakeCh   chan struct{} // buffered 1: a pending wake coalesces with any later ones
@@ -532,6 +533,8 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 		return err
 	}
 	max := d.intSetting("max_parallel")
+	var agents []claude.Agent // listed once per pass, on first use
+	haveAgents := false
 	debounce := time.Duration(d.intSetting("comment_debounce_secs")) * time.Second
 	for _, t := range tasks {
 		if auto >= max || ctx.Err() != nil {
@@ -564,6 +567,30 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 		if n := len(pending); n > 0 && d.now().Sub(parseTime(pending[n-1].CreatedAt)) < debounce && !slices.ContainsFunc(pending, func(c store.Comment) bool { return c.SendNow }) {
 			continue
 		}
+		// never start a run while the previous auto run's session still lists as live, even if its run row is finished
+		if !haveAgents {
+			if agents, err = claude.Agents(ctx); err != nil {
+				d.logf("session guard: %v (not checked this pass)", err) // ponytail: fails open, the same list error aborts reap
+				agents = nil
+			}
+			haveAgents = true
+		}
+		if prev, bg, live := d.prevSessionLive(t, agents); live {
+			// Idle at a prompt, or its run already ended (the Stop hook fired: the turn is over): nothing else will end it,
+			// so stop it once and launch on a later tick. Anything else is working: skip until it ends. ponytail: a run
+			// whose row finished while its session still works is skipped, not stopped.
+			if (d.idleAtPrompt(t.ID) || prev.Status != "launching" && prev.Status != "running") && !d.stopped[bg] {
+				if d.stopped == nil {
+					d.stopped = map[string]bool{}
+				}
+				d.stopped[bg] = true
+				d.logf("%s: previous session %s is idle, stopping it before the next run", t.Key, bg)
+				if err := d.runnerForRun(prev, t).Stop(ctx, bg); err != nil {
+					d.logf("stop %s: %v", bg, err)
+				}
+			}
+			continue
+		}
 		if missing := d.missingSkills(t); len(missing) > 0 {
 			note := fmt.Sprintf("Skill(s) not found in the task's repos or ~/.claude: %s. Fix the skill:* label or add the skill, then move the task to todo.", strings.Join(missing, ", "))
 			if _, err := store.AddComment(d.Svc.DB, store.Comment{TaskID: t.ID, Author: store.AuthorSystem, Body: note}); err != nil {
@@ -588,6 +615,32 @@ func (d *Dispatcher) launchTodo(ctx context.Context) error {
 		auto++
 	}
 	return nil
+}
+
+// prevSessionLive reports the bg id of the task's latest auto run when its claude session still lists as live
+// (any state but done, stopped or failed), whatever that run's own status says.
+func (d *Dispatcher) prevSessionLive(t store.Task, agents []claude.Agent) (store.Run, string, bool) {
+	runs, err := store.ListRuns(d.Svc.DB, t.ID)
+	if err != nil {
+		return store.Run{}, "", false
+	}
+	for i := len(runs) - 1; i >= 0; i-- {
+		r := runs[i]
+		if r.Kind != "auto" {
+			continue
+		}
+		if r.Runner != "" && r.Runner != "claude" { // agy sessions are tracked by reapAgy
+			return store.Run{}, "", false
+		}
+		for _, a := range agents {
+			if (r.BgID != nil && a.ID == *r.BgID || r.SessionID != nil && a.SessionID == *r.SessionID) &&
+				a.ID != "" && a.State != "done" && a.State != "stopped" && a.State != "failed" {
+				return r, a.ID, true
+			}
+		}
+		return store.Run{}, "", false
+	}
+	return store.Run{}, "", false
 }
 
 // idleAtPrompt: the task's newest event is an idle_prompt notification older than idleSlot, i.e. its
