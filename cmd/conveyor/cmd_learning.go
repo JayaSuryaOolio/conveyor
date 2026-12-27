@@ -17,7 +17,7 @@ func init() {
 }
 
 func runLearning(home string, args []string) error {
-	const usage = "usage: conveyor learning list [--status s] | accept ID [--target f] | reject ID | edit ID <body> | apply [--repo r]"
+	const usage = "usage: conveyor learning list [--status s] | accept ID [--target f] | reject ID... [--similar] | reject --category c | edit ID <body> | apply [--repo r]"
 	if len(args) == 0 {
 		return errors.New(usage)
 	}
@@ -25,6 +25,8 @@ func runLearning(home string, args []string) error {
 	status := fs.String("status", "", "list: filter by status")
 	target := fs.String("target", "", "accept: local (default; Conveyor's LEARNINGS.md for the repo) or a repo file such as CLAUDE.md")
 	repo := fs.String("repo", "", "apply: only this repo")
+	similar := fs.Bool("similar", false, "reject: also reject every proposed learning sharing the first 40 characters of each ID")
+	category := fs.String("category", "", "reject: reject every proposed learning in a junk category (placeholder, personal-env)")
 	pos, err := parseArgs(fs, args[1:])
 	if err != nil {
 		return err
@@ -61,18 +63,43 @@ func runLearning(home string, args []string) error {
 				fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\n", l.ID, l.Status, rn, deref(l.Target), l.Body)
 			}
 			return tw.Flush()
-		case "accept", "reject":
+		case "reject":
+			if *category != "" {
+				n, err := store.RejectCategory(s.DB, *category)
+				fmt.Fprintf(out, "rejected %d\n", n)
+				return err
+			}
+			if len(pos) == 0 {
+				return errors.New(usage)
+			}
+			total := 0
+			for _, a := range pos {
+				n, err := strconv.ParseInt(a, 10, 64)
+				if err != nil {
+					return err
+				}
+				if *similar {
+					c, err := store.RejectSamePrefix(s.DB, n)
+					if err != nil {
+						return err
+					}
+					total += c
+				} else if err := learning.Reject(s.DB, n); err != nil {
+					return err
+				} else {
+					total++
+				}
+			}
+			fmt.Fprintf(out, "rejected %d\n", total)
+			return nil
+		case "accept":
 			n, err := id(1)
 			if err != nil {
 				return err
 			}
-			if args[0] == "accept" {
-				err = learning.Accept(s.DB, s.Home, n, *target)
-			} else {
-				err = learning.Reject(s.DB, n)
-			}
+			err = learning.Accept(s.DB, s.Home, n, *target)
 			if err == nil {
-				fmt.Fprintf(out, "%sed %d\n", args[0], n)
+				fmt.Fprintf(out, "accepted %d\n", n)
 			}
 			return err
 		case "edit":

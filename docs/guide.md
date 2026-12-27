@@ -188,6 +188,7 @@ At the end of a run the agent can add `learning:` lines. Each becomes a proposed
 - **Accept** with the default target `local` appends the learning to `~/.conveyor/repos/<repo>/LEARNINGS.md` and marks it applied. Nothing is written to your repo; edit that file to change or drop a learning.
 - Every launch writes the task's repos' `LEARNINGS.md` into `workspaces/<KEY>/CLAUDE.md`. That folder is above the session's working directory, so Claude Code loads it on its own.
 - **Accept** with a repo file as target (`CLAUDE.md`, a skill) is for the few lessons the whole team should share: it only marks the learning accepted until you Apply it.
+- **Bulk reject** from the CLI: `conveyor learning reject ID...` (several ids), `--similar` (also every proposed one sharing the first 40 characters) or `--category placeholder|personal-env`. There is no auto-expiry: proposed learnings wait for you.
 - **Apply** (per repo) creates one todo task, "Apply learnings to <repo>", whose description lists the accepted learnings with their target files. Its agent edits those files and opens a PR like any other task. The learnings are marked applied. If an identical task is already pending, it is reused.
 - **Personal** learnings (no repo) are not applied by a task. The page shows them for you to paste into `~/.claude/CLAUDE.md` yourself.
 - **Reject** and **edit** work on proposed ones.
