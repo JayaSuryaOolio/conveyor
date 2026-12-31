@@ -444,7 +444,7 @@ func TestHomeActionsAndSubmissions(t *testing.T) {
 		t.Fatalf("view submit: %v", resp)
 	}
 	resp, after, _ := sub("new_task", `{"repo":{"v":{"selected_option":{"value":"a"}}},"text":{"v":{"value":"do it"}}}`)
-	if resp["response_action"] != "clear" || after == nil || cmds[len(cmds)-1] != "new a do it" {
+	if resp["response_action"] != "clear" || after == nil || cmds[len(cmds)-1] != "new repo:a do it" {
 		t.Fatalf("new submit: %v %v", resp, cmds)
 	}
 	if resp, _, _ = sub("new_task", `{"text":{"v":{"value":"  "}}}`); resp["response_action"] != "errors" {
@@ -489,5 +489,35 @@ func TestListenAcksViewSubmissionWithResponse(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("no ack")
+	}
+}
+
+// "@bot /conveyor new ..." on a shared thread root: the mention is dropped and the task gets the replies.
+func TestNewOnSharedThreadReadsReplies(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		switch {
+		case strings.HasSuffix(r.URL.Path, "conversations.replies") && r.Form.Get("channel") == "C1" && r.Form.Get("ts") == "5.0":
+			fmt.Fprint(w, `{"ok":true,"messages":[{"ts":"5.0","user":"U2","text":"token expired"},{"ts":"6.0","user":"U3","text":"use the app token"}]}`)
+		case strings.HasSuffix(r.URL.Path, "users.info"):
+			fmt.Fprint(w, `{"ok":true,"user":{"real_name":"Ann"}}`)
+		default:
+			fmt.Fprint(w, `{"ok":true,"ts":"10.0"}`)
+		}
+	}))
+	defer srv.Close()
+	api = srv.URL + "/"
+	s := &Slack{get: func(k string) string { return map[string]string{"slack_bot_token": "x", "slack_user_id": "U1"}[k] }}
+	var got chat.In
+	quote := ""
+	s.event([]byte(`{"event":{"type":"message","user":"U1","channel":"D1","ts":"9.1","text":"<@UBOT> /conveyor new update the pr",
+		"attachments":[{"is_share":true,"channel_id":"C1","ts":"5.0","text":"token expired","author_name":"Bob",
+		"from_url":"https://x.slack.com/archives/C1/p50?thread_ts=5.0&cid=C1"}]}}`),
+		func(in chat.In) string { got = in; quote, _ = in.Fwd(); return "ok" })
+	if got.Text != "/conveyor new update the pr" {
+		t.Fatalf("mention not dropped: %q", got.Text)
+	}
+	if !strings.Contains(quote, "> token expired\n\n— Bob") || !strings.Contains(quote, "### Rest of the thread\n\n> use the app token\n\n— Ann") || strings.Count(quote, "token expired") != 1 {
+		t.Fatalf("quote=%q", quote)
 	}
 }

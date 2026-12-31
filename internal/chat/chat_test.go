@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -149,27 +150,39 @@ func TestNewTaskFromForward(t *testing.T) {
 	b := &bridge{&core.Service{DB: db, Home: home}, t.Logf}
 	png := []byte("\x89PNG\r\n\x1a\n")
 	fwd := func() (string, []File) { return "> it crashes\n\n— Bob", []File{{"shot.png", png}} }
-	if r := b.handle(In{Text: "new fix this crash", Fwd: fwd}); !strings.HasPrefix(r, "created ") {
+	if r := b.handle(In{Text: "new repo:a fix this crash", Fwd: fwd}); !strings.HasPrefix(r, "created ") {
 		t.Fatal(r)
 	}
 	store.AddRepo(db, store.Repo{Name: "b", Path: "/x/b", DefaultBranch: "main"})
-	if r := b.handle(In{Text: "new fix it"}); !strings.Contains(r, "Name a repo") {
-		t.Fatalf("two repos need a name: %s", r)
+	if r := b.handle(In{Text: "new repo:zzz fix it"}); !strings.HasPrefix(r, "No repo zzz (repos: a, b)") {
+		t.Fatalf("unknown repo: %s", r)
 	}
-	if r := b.handle(In{Text: "new b", Fwd: fwd}); !strings.HasPrefix(r, "created ") {
+	// no repo: word, even when a repo's name is the first word: a repo-less task, started, with the playbook and the forward
+	r := b.handle(In{Text: "new fix it", Fwd: fwd})
+	if !strings.HasPrefix(r, "created ") || !strings.Contains(r, "no repo:NAME given") {
+		t.Fatalf("no repo named: %s", r)
+	}
+	nr, err := store.GetTaskByKey(db, strings.Fields(r)[1])
+	if err != nil || len(nr.Repos) != 0 || nr.Status != store.StatusTodo || !strings.HasPrefix(nr.Description, routePlaybook+"fix it") || !strings.Contains(nr.Description, "> it crashes") {
+		t.Fatalf("repo-less task: %+v %v", nr, err)
+	}
+	if ls, _ := store.TaskLabels(db, nr.ID); !slices.Contains(ls, store.LabelNoPR) || !slices.Contains(ls, "approach_discussed") {
+		t.Fatalf("labels: %v", ls)
+	}
+	if r := b.handle(In{Text: "new repo:b", Fwd: fwd}); !strings.HasPrefix(r, "created ") {
 		t.Fatal(r)
 	}
 	// phone keyboards: capitalised "New", repo in other case, smart quotes
-	if r := b.handle(In{Text: "New B “bump sdk”"}); !strings.HasPrefix(r, "created ") || !strings.Contains(r, " bump sdk (") {
+	if r := b.handle(In{Text: "New Repo:B “bump sdk”"}); !strings.HasPrefix(r, "created ") || !strings.Contains(r, " bump sdk (") {
 		t.Fatal(r)
 	}
 	// "/conveyor" typed as a forward's comment, where Slack doesn't run slash commands
-	if r := b.handle(In{Text: "/conveyor new b “bump sdk”"}); !strings.HasPrefix(r, "created ") {
+	if r := b.handle(In{Text: "/conveyor new repo:b “bump sdk”"}); !strings.HasPrefix(r, "created ") {
 		t.Fatal(r)
 	}
 	ts, _ := store.ListTasks(db)
-	if len(ts) != 4 {
-		t.Fatalf("want 4 tasks, got %d", len(ts))
+	if len(ts) != 5 {
+		t.Fatalf("want 5 tasks, got %d", len(ts))
 	}
 	for _, tk := range ts {
 		if tk.Title == "bump sdk" {
@@ -182,10 +195,13 @@ func TestNewTaskFromForward(t *testing.T) {
 			t.Fatalf("description lacks quote or image:\n%s", tk.Description)
 		}
 	}
-	if ts[0].Title != "fix this crash" && ts[1].Title != "fix this crash" {
-		t.Fatalf("titles: %q %q", ts[0].Title, ts[1].Title)
+	has := func(title string) bool {
+		return slices.ContainsFunc(ts, func(tk store.Task) bool { return tk.Title == title })
 	}
-	if ts[0].Title != "it crashes" && ts[1].Title != "it crashes" {
+	if !has("fix this crash") {
+		t.Fatalf("no task titled fix this crash")
+	}
+	if !has("it crashes") {
 		t.Fatal("empty comment should take the title from the forward")
 	}
 }
