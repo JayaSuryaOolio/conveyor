@@ -271,8 +271,21 @@ func (b *bridge) run(in In) string {
 	return b.command(in.Text)
 }
 
+// routePlaybook opens the description of a task made by "new" with no repo: what the agent does.
+const routePlaybook = `This task has no repo: it was sent from chat without naming one. Do not change code in this task.
+
+1. Read the request below, with any forwarded message and thread replies. Follow the links you need (` + "`gh`" + ` for a PR).
+2. Pick the repo or repos it is about from ` + "`conveyor repo list`" + `.
+3. Create the repo task: ` + "`conveyor task new \"<title>\" --repo <NAME> --parent <this task's key> --todo --desc-file <file>`" + `. It does not see this task's thread, so its description must carry everything it needs: the request, the forwarded text, the links and what you found.
+4. End with status: done and name the task you created. If no registered repo fits, or the request needs an answer and no code change, say so and end with status: needs_you.
+
+## Request
+
+`
+
 // create makes a backlog task from "new [REPO] comment": the comment, then the forwarded
-// message and its images. REPO may be omitted when only one repo is registered.
+// message and its images. REPO may be omitted when only one repo is registered; with several and
+// none named it makes a repo-less task in todo that picks the repo and creates the repo task.
 func (b *bridge) create(text string, fwd func() (string, []File)) string {
 	repos, err := store.ListRepos(b.svc.DB)
 	if err != nil {
@@ -290,9 +303,8 @@ func (b *bridge) create(text string, fwd func() (string, []File)) string {
 		text = strings.TrimSpace(text[len(repo):])
 	} else if len(names) == 1 {
 		repo = names[0]
-	} else {
-		return "Name a repo: new REPO your comment (repos: " + strings.Join(names, ", ") + ")"
 	}
+	noRepo := repo == "" // no repo named and no single one to default to: a repo-less task picks it
 	desc, quote := text, ""
 	if fwd != nil {
 		var imgs []File
@@ -317,9 +329,24 @@ func (b *bridge) create(text string, fwd func() (string, []File)) string {
 	if r := []rune(title); len(r) > 80 {
 		title = string(r[:80]) + "…"
 	}
-	t, err := b.svc.CreateTask(core.NewTaskInput{Title: title, Description: desc, Repos: []string{repo}, Source: b.setting("chat_transport")})
+	in := core.NewTaskInput{Title: title, Description: desc, Repos: []string{repo}, Source: b.setting("chat_transport")}
+	if noRepo {
+		in.Repos, in.NoRepo, in.Description = nil, true, routePlaybook+desc
+	}
+	t, err := b.svc.CreateTask(in)
 	if err != nil {
 		return "warning: " + err.Error()
+	}
+	if noRepo { // like the Jira triage task: labelled in backlog, then started, so it never runs unlabelled
+		for _, l := range []string{store.LabelNoPR, "approach_discussed"} { // no repo, so no PR; the playbook is the approach
+			if err := store.AddLabel(b.svc.DB, t.ID, l); err != nil {
+				return "warning: " + err.Error()
+			}
+		}
+		if err := b.svc.Move(t.Key, store.StatusTodo, false); err != nil {
+			return "warning: " + err.Error()
+		}
+		return fmt.Sprintf("created %s %s (no repo named, so it is started: it picks the repo and creates the repo task)", t.Key, t.Title)
 	}
 	return fmt.Sprintf("created %s %s (backlog; move %s todo to start it)", t.Key, t.Title, t.Key)
 }
@@ -345,7 +372,7 @@ const Closed = "error: "
 // Help is the command guide shown for "help" and unknown commands; transports may reuse it.
 const Help = `*Conveyor commands* (send as a DM, or /conveyor …)
 • list — tasks waiting on you; filter with status=running,todo repo=NAME parent=KEY limit=N recent (e.g. list status=running repo=Accounts parent=CV-282); newest update first
-• new [REPO] your comment — new backlog task from your comment and the message you forwarded to me just before (images included)
+• new [REPO] your comment — new backlog task from your comment and the message you forwarded to me just before (images included); with no REPO (and more than one registered) it starts a task with no repo that picks the repo and creates the repo task
 • KEY your comment — comment on a task (e.g. CV-12 use the v2 API)
 • show KEY (or just KEY) — status, repos, PRs and the last agent message
 • move KEY todo|done|cancelled — change status (also KEY move done)

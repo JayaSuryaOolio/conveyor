@@ -69,7 +69,7 @@ settings:
 
 **Listen-only user token.** Conveyor always posts as the bot (task DMs, thread replies, command answers,
 reactions, modals), into the DM with the bot. `slack_user_token` is optional and read-only: it is used
-only for `conversations.history` and `conversations.replies`, never to post. To create one add
+only for `conversations.history`, `conversations.replies` and `users.info` (names in a forwarded thread), never to post. To create one add
 `oauth_config.scopes.user: [im:history]` to the manifest, reinstall and copy the *User OAuth Token* (`xoxp-…`).
 Do not subscribe `user_events: [message.im]` yet: Conveyor treats every message you send in any DM as a
 command, so it would answer your chats with other people. A user token alone does not make Conveyor ready;
@@ -105,8 +105,14 @@ Open the Conveyor DM. Type a plain message, no slash needed:
 - `new [REPO] your comment` - new backlog task. Forward a Slack message (images too) to the
   Conveyor DM, then send `new …` or `/conveyor new …`; or type the comment in the forward box.
   The description is your comment, the forwarded text with author and link, and its images
-  (saved under `~/.conveyor/attachments`, needs `files:read`). REPO can be left out with one
-  registered repo. Slash commands only work in the app's DM; `@app` mentions in channels are not wired.
+  (saved under `~/.conveyor/attachments`, needs `files:read`). REPO can be left out. With one
+  registered repo the task goes to it. With several, the task has no repo, starts at once (todo, labels
+  `no-pr` and `approach_discussed`) and follows `routePlaybook` (`internal/chat/chat.go`): it reads the
+  request, picks the repo from `conveyor repo list` and creates the repo task as its sub-task in todo.
+  When the forwarded message is part of a thread, the rest of the thread is added to the description; this
+  reads the channel with `slack_user_token`, which then needs `channels:history` (`groups:history` for a
+  private channel) and `users:read` for names. A mention of the bot at the start of a message is ignored.
+  Slash commands only work in the app's DM; `@app` mentions in channels are not wired.
 - Reply in a notification's thread, or to the `created KEY` answer to `new` - comments on that task.
   `move done`, `move to done`, `show`, `list` or `help` typed there run as commands on that task instead.
 - DM commands are answered in their own thread; a task made by `new` gets its notifications in that thread.

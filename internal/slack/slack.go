@@ -156,7 +156,7 @@ func (s *Slack) Ready() bool {
 func call(token, method string, args any) (map[string]any, error) {
 	body, _ := json.Marshal(args)
 	ctype := "application/json; charset=utf-8"
-	if strings.HasPrefix(method, "conversations.") { // Slack's read methods reject JSON bodies (invalid_arguments)
+	if strings.HasPrefix(method, "conversations.") || strings.HasPrefix(method, "users.") { // Slack's read methods reject JSON bodies (invalid_arguments)
 		form := url.Values{}
 		for k, v := range args.(map[string]any) {
 			form.Set(k, fmt.Sprint(v))
@@ -429,6 +429,9 @@ func (s *Slack) backfill(handle func(chat.In) string) {
 	}
 }
 
+// mentionRe is a mention at the start of a message.
+var mentionRe = regexp.MustCompile(`^\s*<@[A-Z0-9]+>\s*`)
+
 var keyRe = regexp.MustCompile(`^\*([A-Za-z0-9]+-[A-Za-z0-9]+)\*`)
 
 // keyOf extracts the task key from a message made by message().
@@ -453,6 +456,7 @@ func (s *Slack) event(payload []byte, handle func(chat.In) string) {
 		return
 	}
 	e := p.Event
+	e.Text = mentionRe.ReplaceAllString(e.Text, "") // "@Conveyor new ..." in the bot's DM is still "new ..."
 	if e.User != s.get("slack_user_id") {
 		return
 	}
@@ -490,7 +494,7 @@ func (s *Slack) event(payload []byte, handle func(chat.In) string) {
 			if quote == "" && len(files) == 0 {
 				return s.lookBack(e.Channel, e.TS)
 			}
-			return s.fetch(quote, files)
+			return s.fetch(quote+s.replies(raw.Event), files)
 		}
 		reply(e.TS, handle(chat.In{Text: e.Text, Fwd: fwd}))
 		return
@@ -517,7 +521,7 @@ func (s *Slack) event(payload []byte, handle func(chat.In) string) {
 	if f := strings.Fields(strings.TrimPrefix(strings.TrimSpace(e.Text), "/conveyor")); key == "" && len(f) > 0 && strings.EqualFold(f[0], "new") {
 		// "new ..." under a non-task message (e.g. a forward) makes a task from that message
 		quote, files := content(root, false)
-		fwd := func() (string, []chat.File) { return s.fetch(quote, files) }
+		fwd := func() (string, []chat.File) { return s.fetch(quote+s.replies(root), files) }
 		reply(e.ThreadTS, handle(chat.In{Text: e.Text, Fwd: fwd}))
 		return
 	}
@@ -672,9 +676,65 @@ func (s *Slack) lookBack(channel, ts string) (string, []chat.File) {
 		if q, fs := content(m, false); q == "" && len(fs) == 0 {
 			return "", nil // the message before is not a forward
 		}
-		return s.fetch(content(m, true))
+		q, fs := content(m, true)
+		return s.fetch(q+s.replies(m), fs)
 	}
 	return "", nil
+}
+
+var threadTSRe = regexp.MustCompile(`[?&]thread_ts=([0-9.]+)`)
+
+// replies returns the rest of the thread each shared message in m belongs to, as Markdown to put
+// after content's quote: "new" on a shared thread root gives the task the whole thread. It reads
+// with the user token, which needs channels:history (groups:history for a private channel); a
+// thread that cannot be read is noted instead.
+// ponytail: first 100 replies; page conversations.replies if threads get longer.
+func (s *Slack) replies(m map[string]any) string {
+	out := ""
+	names := map[string]string{}
+	atts, _ := m["attachments"].([]any)
+	for _, a := range atts {
+		a, _ := a.(map[string]any)
+		ch, _ := a["channel_id"].(string)
+		ts, _ := a["ts"].(string)
+		if ch == "" || ts == "" {
+			continue
+		}
+		root := ts
+		if u, _ := a["from_url"].(string); threadTSRe.MatchString(u) {
+			root = threadTSRe.FindStringSubmatch(u)[1]
+		}
+		r, err := call(s.readToken(), "conversations.replies", map[string]any{"channel": ch, "ts": root, "limit": 100})
+		if err != nil {
+			out += "\n\n(could not read the thread's replies: " + err.Error() + ")"
+			continue
+		}
+		var parts []string
+		msgs, _ := r["messages"].([]any)
+		for _, x := range msgs {
+			x, _ := x.(map[string]any)
+			t, _ := x["text"].(string)
+			if x["ts"] == ts || strings.TrimSpace(t) == "" { // the shared message itself is already quoted
+				continue
+			}
+			uid, _ := x["user"].(string)
+			if _, ok := names[uid]; !ok && uid != "" {
+				names[uid] = uid // without users:read the id stands in for the name
+				if u, err := call(s.readToken(), "users.info", map[string]any{"user": uid}); err == nil {
+					if p, _ := u["user"].(map[string]any); p != nil {
+						if n, _ := p["real_name"].(string); n != "" {
+							names[uid] = n
+						}
+					}
+				}
+			}
+			parts = append(parts, "> "+strings.ReplaceAll(strings.TrimSpace(t), "\n", "\n> ")+"\n\n— "+names[uid])
+		}
+		if len(parts) > 0 {
+			out += "\n\n### Rest of the thread\n\n" + strings.Join(parts, "\n\n")
+		}
+	}
+	return out
 }
 
 var imgExt = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}

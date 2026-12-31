@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -153,8 +154,17 @@ func TestNewTaskFromForward(t *testing.T) {
 		t.Fatal(r)
 	}
 	store.AddRepo(db, store.Repo{Name: "b", Path: "/x/b", DefaultBranch: "main"})
-	if r := b.handle(In{Text: "new fix it"}); !strings.Contains(r, "Name a repo") {
-		t.Fatalf("two repos need a name: %s", r)
+	// two repos and none named: a repo-less task, started, that carries the playbook and the forward
+	r := b.handle(In{Text: "new fix it", Fwd: fwd})
+	if !strings.HasPrefix(r, "created ") || !strings.Contains(r, "no repo named") {
+		t.Fatalf("two repos, none named: %s", r)
+	}
+	nr, err := store.GetTaskByKey(db, strings.Fields(r)[1])
+	if err != nil || len(nr.Repos) != 0 || nr.Status != store.StatusTodo || !strings.HasPrefix(nr.Description, routePlaybook+"fix it") || !strings.Contains(nr.Description, "> it crashes") {
+		t.Fatalf("repo-less task: %+v %v", nr, err)
+	}
+	if ls, _ := store.TaskLabels(db, nr.ID); !slices.Contains(ls, store.LabelNoPR) || !slices.Contains(ls, "approach_discussed") {
+		t.Fatalf("labels: %v", ls)
 	}
 	if r := b.handle(In{Text: "new b", Fwd: fwd}); !strings.HasPrefix(r, "created ") {
 		t.Fatal(r)
@@ -168,8 +178,8 @@ func TestNewTaskFromForward(t *testing.T) {
 		t.Fatal(r)
 	}
 	ts, _ := store.ListTasks(db)
-	if len(ts) != 4 {
-		t.Fatalf("want 4 tasks, got %d", len(ts))
+	if len(ts) != 5 {
+		t.Fatalf("want 5 tasks, got %d", len(ts))
 	}
 	for _, tk := range ts {
 		if tk.Title == "bump sdk" {
@@ -182,10 +192,13 @@ func TestNewTaskFromForward(t *testing.T) {
 			t.Fatalf("description lacks quote or image:\n%s", tk.Description)
 		}
 	}
-	if ts[0].Title != "fix this crash" && ts[1].Title != "fix this crash" {
-		t.Fatalf("titles: %q %q", ts[0].Title, ts[1].Title)
+	has := func(title string) bool {
+		return slices.ContainsFunc(ts, func(tk store.Task) bool { return tk.Title == title })
 	}
-	if ts[0].Title != "it crashes" && ts[1].Title != "it crashes" {
+	if !has("fix this crash") {
+		t.Fatalf("no task titled fix this crash")
+	}
+	if !has("it crashes") {
 		t.Fatal("empty comment should take the title from the forward")
 	}
 }
