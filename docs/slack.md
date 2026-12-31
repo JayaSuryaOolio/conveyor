@@ -102,13 +102,14 @@ Open the Conveyor DM. Type a plain message, no slash needed:
 - `show CV-12` (or just `CV-12`) - status, repos, PRs, last agent message
 - `CV-12 use the v2 API` - comment on CV-12 (requeues it)
 - `move CV-12 done` - todo | done | cancelled
-- `new [REPO] your comment` - new backlog task. Forward a Slack message (images too) to the
-  Conveyor DM, then send `new …` or `/conveyor new …`; or type the comment in the forward box.
-  The description is your comment, the forwarded text with author and link, and its images
-  (saved under `~/.conveyor/attachments`, needs `files:read`). REPO can be left out. With one
-  registered repo the task goes to it. With several, the task has no repo, starts at once (todo, labels
-  `no-pr` and `approach_discussed`) and follows `routePlaybook` (`internal/chat/chat.go`): it reads the
-  request, picks the repo from `conveyor repo list` and creates the repo task as its sub-task in todo.
+- `new your comment` - a task with no repo that starts at once (todo, labels `no-pr` and
+  `approach_discussed`) and follows `routePlaybook` (`internal/chat/chat.go`): it reads the request, picks
+  the repo from `conveyor repo list` and creates the repo task as its sub-task in todo.
+  `new repo:NAME your comment` - a backlog task on that repo instead (`repo:` must be the first word; the
+  name matches case-insensitively, an unknown one is refused with the list of repos).
+  Forward a Slack message (images too) to the Conveyor DM, then send `new …` or `/conveyor new …`; or type
+  the comment in the forward box. The description is your comment, the forwarded text with author and link,
+  and its images (saved under `~/.conveyor/attachments`, needs `files:read`).
   When the forwarded message is part of a thread, the rest of the thread is added to the description; this
   reads the channel with `slack_user_token`, which then needs `channels:history` (`groups:history` for a
   private channel) and `users:read` for names. A mention of the bot at the start of a message is ignored.

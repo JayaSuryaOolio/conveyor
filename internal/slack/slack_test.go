@@ -444,7 +444,7 @@ func TestHomeActionsAndSubmissions(t *testing.T) {
 		t.Fatalf("view submit: %v", resp)
 	}
 	resp, after, _ := sub("new_task", `{"repo":{"v":{"selected_option":{"value":"a"}}},"text":{"v":{"value":"do it"}}}`)
-	if resp["response_action"] != "clear" || after == nil || cmds[len(cmds)-1] != "new a do it" {
+	if resp["response_action"] != "clear" || after == nil || cmds[len(cmds)-1] != "new repo:a do it" {
 		t.Fatalf("new submit: %v %v", resp, cmds)
 	}
 	if resp, _, _ = sub("new_task", `{"text":{"v":{"value":"  "}}}`); resp["response_action"] != "errors" {

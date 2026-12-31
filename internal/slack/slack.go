@@ -487,7 +487,7 @@ func (s *Slack) event(payload []byte, handle func(chat.In) string) {
 	if e.ThreadTS == "" { // a plain DM is a command, so /conveyor is optional
 		quote, files := content(raw.Event, false)
 		if strings.TrimSpace(e.Text) == "" && (quote != "" || len(files) > 0) { // a bare forward: keep it for "new"
-			reply(e.TS, "Got it. Reply `new [REPO] your comment` here (or send `/conveyor new …`) to make a task from it.")
+			reply(e.TS, "Got it. Reply `new [repo:NAME] your comment` here (or send `/conveyor new …`) to make a task from it.")
 			return
 		}
 		fwd := func() (string, []chat.File) { // forwarded with the comment, else the message just before
@@ -508,7 +508,7 @@ func (s *Slack) event(payload []byte, handle func(chat.In) string) {
 	if err != nil {
 		log.Printf("chat: slack thread %s: %v", e.ThreadTS, err)
 		// no link and the thread is unreadable: most likely a pruned (closed) task's thread
-		reply(e.ThreadTS, chat.Closed+"this thread's task is closed or unknown. Start the message with a task key (`CV-12 your comment`), or send `new [REPO] ...` to start a new task.")
+		reply(e.ThreadTS, chat.Closed+"this thread's task is closed or unknown. Start the message with a task key (`CV-12 your comment`), or send `new [repo:NAME] ...` to start a new task.")
 		return
 	}
 	msgs, _ := h["messages"].([]any)

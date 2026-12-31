@@ -268,6 +268,9 @@ func (s *Slack) submit(payload []byte, handle func(chat.In) string) (resp m, aft
 		if text == "" {
 			return fail("text", "Say what the task is."), nil, true
 		}
+		if repo != "" {
+			repo = "repo:" + repo
+		}
 		out := handle(chat.In{Text: strings.TrimSpace("new " + repo + " " + text)})
 		if !strings.HasPrefix(out, "created ") {
 			return fail("text", clip(strings.TrimPrefix(out, "warning: "), 300)), nil, true
